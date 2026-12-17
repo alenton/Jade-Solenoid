@@ -2,6 +2,7 @@ import { GAME_STATES, GameStateMachine } from './state.js';
 import { InputManager } from './input.js';
 import { EnvironmentRenderer } from './environment.js';
 import { Player } from './player.js';
+import { AudioEngine } from './audio.js';
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
@@ -17,6 +18,7 @@ const gameState = new GameStateMachine(GAME_STATES.MENU);
 const input = new InputManager(canvas, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 const environment = new EnvironmentRenderer(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 const player = new Player(LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2);
+const audio = new AudioEngine();
 
 gameState.onChange((next) => {
   if (next === GAME_STATES.PLAYING) {
@@ -28,6 +30,10 @@ let elapsed = 0;
 let lastTime = performance.now();
 
 function handleStateInput() {
+  if (input.mouse.justPressed || input.keysJustPressed.size > 0) {
+    audio.unlock();
+  }
+
   if (input.wasKeyPressed('KeyR') && !gameState.is(GAME_STATES.MENU)) {
     gameState.transition(GAME_STATES.PLAYING, { levelIndex: gameState.levelIndex });
     return;
