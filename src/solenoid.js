@@ -115,35 +115,48 @@ export class JadeSolenoid {
     const left = this.x - tabletW / 2;
     const top = this.y - tabletH / 2;
 
-    // Carved jade tablet base
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
-    ctx.fillRect(left + 5, top + 6, tabletW, tabletH);
+    // Carved jade tablet base & bevel
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.fillRect(left + 6, top + 8, tabletW, tabletH);
 
-    ctx.fillStyle = '#10352a';
+    const tabletGrad = ctx.createLinearGradient(left, top, left, top + tabletH);
+    tabletGrad.addColorStop(0, '#144234');
+    tabletGrad.addColorStop(1, '#0b261e');
+    ctx.fillStyle = tabletGrad;
     ctx.strokeStyle = this.overheated ? '#e85d5d' : '#c89f54';
     ctx.lineWidth = 2.5;
     ctx.fillRect(left, top, tabletW, tabletH);
     ctx.strokeRect(left, top, tabletW, tabletH);
 
-    for (const node of this.nodes) {
-      // Copper coil windings
-      ctx.strokeStyle = `rgba(214, 140, 74, ${0.45 + node.current * 0.55})`;
-      ctx.lineWidth = 2;
+    // Inner jade bevel & corner brass rivets
+    ctx.strokeStyle = 'rgba(62, 230, 168, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(left + 5, top + 5, tabletW - 10, tabletH - 10);
+    const rivets = [
+      [left + 10, top + 10],
+      [left + tabletW - 10, top + 10],
+      [left + 10, top + tabletH - 10],
+      [left + tabletW - 10, top + tabletH - 10],
+    ];
+    ctx.fillStyle = '#c89f54';
+    for (const [rx, ry] of rivets) {
       ctx.beginPath();
-      ctx.arc(node.x, node.y, node.radius + 5, 0, Math.PI * 2);
-      ctx.stroke();
+      ctx.arc(rx, ry, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
+    for (const node of this.nodes) {
       // Magnetic flux halo
       if (node.flux > 0.05 || node.highlight > 0.05) {
         const glowAlpha = Math.max(node.flux * 0.45, node.highlight * 0.65);
         ctx.fillStyle = `rgba(62, 230, 168, ${glowAlpha})`;
         ctx.beginPath();
-        ctx.arc(node.x, node.y, node.radius + 12, 0, Math.PI * 2);
+        ctx.arc(node.x, node.y, node.radius + 13, 0, Math.PI * 2);
         ctx.fill();
       }
 
       // Jade node socket
-      ctx.fillStyle = node.locked ? '#1e6e54' : '#0a221b';
+      ctx.fillStyle = node.locked ? '#1c664e' : '#081d17';
       ctx.strokeStyle = node.highlight > 0.1 ? '#7effd4' : '#3ee6a8';
       ctx.lineWidth = 2;
       ctx.beginPath();
@@ -151,11 +164,28 @@ export class JadeSolenoid {
       ctx.fill();
       ctx.stroke();
 
-      // Plunger & pin-lock indicator
-      const plungerOffset = -node.plungerPos * 8;
+      // Multi-turn glowing copper coil windings
+      const coilGlow = 0.4 + node.current * 0.6;
+      ctx.strokeStyle = `rgba(224, 146, 72, ${coilGlow})`;
+      ctx.lineWidth = 2;
+      for (let t = -1; t <= 1; t++) {
+        ctx.beginPath();
+        ctx.ellipse(node.x, node.y + t * 5, node.radius - 5, 4, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Mechanical pin-lock tumbler above node
+      const tumblerSnap = node.locked ? 0 : 5;
+      ctx.fillStyle = node.locked ? '#3ee6a8' : '#4a6b60';
+      ctx.fillRect(node.x - 8, node.y - node.radius - 8 + tumblerSnap, 16, 6);
+
+      // Spring-loaded magnetic plunger shaft & cap
+      const plungerLift = node.plungerPos * 10;
+      ctx.fillStyle = '#9db5ad';
+      ctx.fillRect(node.x - 3, node.y - 6 - plungerLift, 6, 14);
       ctx.fillStyle = node.locked ? '#ffd584' : '#c89f54';
       ctx.beginPath();
-      ctx.arc(node.x, node.y + plungerOffset, 8, 0, Math.PI * 2);
+      ctx.arc(node.x, node.y - plungerLift, 7, 0, Math.PI * 2);
       ctx.fill();
 
       // Key label
