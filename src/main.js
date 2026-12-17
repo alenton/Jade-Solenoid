@@ -6,6 +6,7 @@ import { AudioEngine } from './audio.js';
 import { JadeSolenoid } from './solenoid.js';
 import { RhythmEngine } from './rhythm.js';
 import { SolenoidTelemetry } from './telemetry.js';
+import { ParticleSystem } from './particles.js';
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
@@ -23,6 +24,7 @@ const environment = new EnvironmentRenderer(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 const player = new Player(LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2);
 const audio = new AudioEngine();
 const telemetry = new SolenoidTelemetry();
+const particles = new ParticleSystem(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
 let activeSolenoid = null;
 let activeRhythm = null;
@@ -96,6 +98,11 @@ function update(dt) {
   environment.update(dt);
 
   if (gameState.is(GAME_STATES.PLAYING) && activeSolenoid && activeRhythm) {
+    const simActive = particles.update(dt);
+    if (!simActive) {
+      input.endFrame();
+      return;
+    }
     player.update(dt, input);
     activeSolenoid.update(dt);
     activeRhythm.update(dt, activeSolenoid, audio);
@@ -111,7 +118,17 @@ function update(dt) {
     if (pressedNode >= 0 && pressedNode < activeSolenoid.nodeCount) {
       const pulsed = activeSolenoid.pulseNode(pressedNode, audio);
       if (pulsed) {
+        const node = activeSolenoid.nodes[pressedNode];
         const quality = activeRhythm.evaluateHit(pressedNode, activeSolenoid, audio);
+        if (node) {
+          const color = quality === 'Miss' ? '#e85d5d' : '#7effd4';
+          particles.spawnSparks(node.x, node.y, quality === 'Perfect' ? 14 : 8, color);
+          particles.spawnRipple(node.x, node.y, color, quality === 'Perfect' ? 72 : 52);
+          if (quality === 'Perfect') {
+            particles.addShake(3.5, 0.1);
+            particles.triggerHitStop(0.025);
+          }
+        }
         if (quality) {
           feedbackText = quality.toUpperCase();
           feedbackTimer = 0.7;
@@ -138,16 +155,20 @@ function update(dt) {
 }
 
 function render() {
+  const shake = particles.getShakeOffset();
   const camOffset = {
-    x: (LOGICAL_WIDTH / 2 - player.x) * 0.08,
-    y: (LOGICAL_HEIGHT / 2 - player.y) * 0.08,
+    x: (LOGICAL_WIDTH / 2 - player.x) * 0.08 + shake.x,
+    y: (LOGICAL_HEIGHT / 2 - player.y) * 0.08 + shake.y,
   };
+  ctx.save();
+  ctx.translate(shake.x, shake.y);
   environment.render(ctx, camOffset);
 
   if (gameState.is(GAME_STATES.PLAYING) && activeSolenoid && activeRhythm) {
     activeSolenoid.render(ctx);
     activeRhythm.render(ctx, activeSolenoid);
     player.render(ctx);
+    particles.render(ctx);
     telemetry.render(ctx, activeSolenoid, 24, 24);
 
     if (feedbackTimer > 0 && feedbackText) {
@@ -158,8 +179,10 @@ function render() {
       ctx.fillText(feedbackText, LOGICAL_WIDTH / 2, 165);
       ctx.restore();
     }
+    ctx.restore();
     return;
   }
+  ctx.restore();
 
   const pulse = 0.5 + 0.5 * Math.sin(elapsed * 2.2);
   ctx.save();
