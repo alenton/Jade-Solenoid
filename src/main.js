@@ -1,6 +1,7 @@
 import { GAME_STATES, GameStateMachine } from './state.js';
 import { InputManager } from './input.js';
 import { EnvironmentRenderer } from './environment.js';
+import { Player } from './player.js';
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
@@ -15,6 +16,13 @@ canvas.height = LOGICAL_HEIGHT;
 const gameState = new GameStateMachine(GAME_STATES.MENU);
 const input = new InputManager(canvas, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 const environment = new EnvironmentRenderer(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+const player = new Player(LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2);
+
+gameState.onChange((next) => {
+  if (next === GAME_STATES.PLAYING) {
+    player.reset(LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2);
+  }
+});
 
 let elapsed = 0;
 let lastTime = performance.now();
@@ -48,12 +56,22 @@ function update(dt) {
   elapsed += dt;
   gameState.update(dt);
   environment.update(dt);
+  if (gameState.is(GAME_STATES.PLAYING)) {
+    player.update(dt, input);
+  }
   handleStateInput();
   input.endFrame();
 }
 
 function render() {
-  environment.render(ctx);
+  const camOffset = {
+    x: (LOGICAL_WIDTH / 2 - player.x) * 0.08,
+    y: (LOGICAL_HEIGHT / 2 - player.y) * 0.08,
+  };
+  environment.render(ctx, camOffset);
+  if (gameState.is(GAME_STATES.PLAYING)) {
+    player.render(ctx);
+  }
 
   const pulse = 0.5 + 0.5 * Math.sin(elapsed * 2.2);
   ctx.save();
