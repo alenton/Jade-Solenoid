@@ -3,6 +3,9 @@ import { InputManager } from './input.js';
 import { EnvironmentRenderer } from './environment.js';
 import { Player } from './player.js';
 import { AudioEngine } from './audio.js';
+import { JadeSolenoid } from './solenoid.js';
+import { RhythmEngine } from './rhythm.js';
+import { SolenoidTelemetry } from './telemetry.js';
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
@@ -19,10 +22,39 @@ const input = new InputManager(canvas, LOGICAL_WIDTH, LOGICAL_HEIGHT);
 const environment = new EnvironmentRenderer(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 const player = new Player(LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2);
 const audio = new AudioEngine();
+const telemetry = new SolenoidTelemetry();
 
-gameState.onChange((next) => {
+let activeSolenoid = null;
+let activeRhythm = null;
+let feedbackText = '';
+let feedbackTimer = 0;
+
+function initStage(levelIndex) {
+  const nodeCount = Math.min(6, 2 + Math.floor(levelIndex * 0.7));
+  const seqLength = 3 + levelIndex;
+  const timingMs = Math.max(130, 250 - levelIndex * 20);
+  const beatInterval = Math.max(0.45, 0.85 - levelIndex * 0.06);
+
+  player.reset(LOGICAL_WIDTH / 2, 500);
+  activeSolenoid = new JadeSolenoid({
+    id: 0,
+    x: LOGICAL_WIDTH / 2,
+    y: 280,
+    nodeCount,
+  });
+  activeRhythm = new RhythmEngine({
+    nodeCount,
+    sequenceLength: seqLength,
+    beatInterval,
+    timingWindowMs: timingMs,
+  });
+  feedbackText = '';
+  feedbackTimer = 0;
+}
+
+gameState.onChange((next, _prev, meta) => {
   if (next === GAME_STATES.PLAYING) {
-    player.reset(LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2);
+    initStage(typeof meta.levelIndex === 'number' ? meta.levelIndex : gameState.levelIndex);
   }
 });
 
@@ -62,9 +94,45 @@ function update(dt) {
   elapsed += dt;
   gameState.update(dt);
   environment.update(dt);
-  if (gameState.is(GAME_STATES.PLAYING)) {
+
+  if (gameState.is(GAME_STATES.PLAYING) && activeSolenoid && activeRhythm) {
     player.update(dt, input);
+    activeSolenoid.update(dt);
+    activeRhythm.update(dt, activeSolenoid, audio);
+    telemetry.update(dt, activeSolenoid);
+
+    if (feedbackTimer > 0) feedbackTimer = Math.max(0, feedbackTimer - dt);
+
+    let pressedNode = input.getPressedNodeIndex();
+    if (pressedNode === -1 && input.mouse.justPressed) {
+      pressedNode = activeSolenoid.hitTestNode(input.mouse.x, input.mouse.y);
+    }
+
+    if (pressedNode >= 0 && pressedNode < activeSolenoid.nodeCount) {
+      const pulsed = activeSolenoid.pulseNode(pressedNode, audio);
+      if (pulsed) {
+        const quality = activeRhythm.evaluateHit(pressedNode, activeSolenoid, audio);
+        if (quality) {
+          feedbackText = quality.toUpperCase();
+          feedbackTimer = 0.7;
+        }
+      }
+    }
+
+    if (activeRhythm.completed) {
+      const allHit = activeRhythm.sequence.every((s) => s.hit);
+      if (allHit) {
+        gameState.transition(GAME_STATES.LEVEL_COMPLETE);
+      } else {
+        // Retry sequence if any beat was missed
+        for (const n of activeSolenoid.nodes) n.locked = false;
+        activeRhythm.generateSequence();
+        feedbackText = 'SEQUENCE RESET';
+        feedbackTimer = 0.9;
+      }
+    }
   }
+
   handleStateInput();
   input.endFrame();
 }
@@ -75,8 +143,22 @@ function render() {
     y: (LOGICAL_HEIGHT / 2 - player.y) * 0.08,
   };
   environment.render(ctx, camOffset);
-  if (gameState.is(GAME_STATES.PLAYING)) {
+
+  if (gameState.is(GAME_STATES.PLAYING) && activeSolenoid && activeRhythm) {
+    activeSolenoid.render(ctx);
+    activeRhythm.render(ctx, activeSolenoid);
     player.render(ctx);
+    telemetry.render(ctx, activeSolenoid, 24, 24);
+
+    if (feedbackTimer > 0 && feedbackText) {
+      ctx.save();
+      ctx.fillStyle = feedbackText === 'MISS' || feedbackText === 'SEQUENCE RESET' ? '#ff8a8a' : '#7effd4';
+      ctx.font = '700 22px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(feedbackText, LOGICAL_WIDTH / 2, 165);
+      ctx.restore();
+    }
+    return;
   }
 
   const pulse = 0.5 + 0.5 * Math.sin(elapsed * 2.2);
