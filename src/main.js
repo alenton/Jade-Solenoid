@@ -1,5 +1,6 @@
 import { GAME_STATES, GameStateMachine } from './state.js';
 import { InputManager } from './input.js';
+import { EnvironmentRenderer } from './environment.js';
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
@@ -13,6 +14,7 @@ canvas.height = LOGICAL_HEIGHT;
 
 const gameState = new GameStateMachine(GAME_STATES.MENU);
 const input = new InputManager(canvas, LOGICAL_WIDTH, LOGICAL_HEIGHT);
+const environment = new EnvironmentRenderer(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
 let elapsed = 0;
 let lastTime = performance.now();
@@ -45,39 +47,13 @@ function handleStateInput() {
 function update(dt) {
   elapsed += dt;
   gameState.update(dt);
+  environment.update(dt);
   handleStateInput();
   input.endFrame();
 }
 
 function render() {
-  const grad = ctx.createRadialGradient(
-    LOGICAL_WIDTH * 0.5,
-    LOGICAL_HEIGHT * 0.45,
-    80,
-    LOGICAL_WIDTH * 0.5,
-    LOGICAL_HEIGHT * 0.5,
-    LOGICAL_WIDTH * 0.7
-  );
-  grad.addColorStop(0, '#0f2b22');
-  grad.addColorStop(1, '#06120e');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, LOGICAL_WIDTH, LOGICAL_HEIGHT);
-
-  ctx.strokeStyle = 'rgba(62, 230, 168, 0.06)';
-  ctx.lineWidth = 1;
-  const gridSize = 64;
-  for (let x = 0; x <= LOGICAL_WIDTH; x += gridSize) {
-    ctx.beginPath();
-    ctx.moveTo(x, 0);
-    ctx.lineTo(x, LOGICAL_HEIGHT);
-    ctx.stroke();
-  }
-  for (let y = 0; y <= LOGICAL_HEIGHT; y += gridSize) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(LOGICAL_WIDTH, y);
-    ctx.stroke();
-  }
+  environment.render(ctx);
 
   const pulse = 0.5 + 0.5 * Math.sin(elapsed * 2.2);
   ctx.save();
