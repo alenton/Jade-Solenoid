@@ -34,11 +34,13 @@ export class SolenoidNode {
 }
 
 export class JadeSolenoid {
-  constructor({ id = 0, x = 640, y = 300, nodeCount = 2 } = {}) {
+  constructor({ id = 0, x = 640, y = 300, nodeCount = 2, heatPerPulse = 0.16, coolRate = 0.22 } = {}) {
     this.id = id;
     this.x = x;
     this.y = y;
     this.nodeCount = Math.max(2, Math.min(6, nodeCount));
+    this.heatPerPulse = heatPerPulse;
+    this.coolRate = coolRate;
     this.coilTemp = 0; // 0..1 thermal saturation
     this.overheated = false;
     this.nodes = [];
@@ -80,7 +82,7 @@ export class JadeSolenoid {
     if (!node) return false;
 
     node.pulse();
-    this.coilTemp = Math.min(1, this.coilTemp + 0.16);
+    this.coilTemp = Math.min(1, this.coilTemp + this.heatPerPulse);
     if (this.coilTemp >= 1) {
       this.overheated = true;
     }
@@ -100,7 +102,7 @@ export class JadeSolenoid {
   }
 
   update(dt) {
-    const coolRate = this.overheated ? 0.28 : 0.22;
+    const coolRate = this.overheated ? this.coolRate + 0.06 : this.coolRate;
     this.coilTemp = Math.max(0, this.coilTemp - dt * coolRate);
     if (this.overheated && this.coilTemp <= 0.25) {
       this.overheated = false;

@@ -32,6 +32,7 @@ const particles = new ParticleSystem(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 let solenoids = [];
 let activeSolenoid = null;
 let activeRhythm = null;
+let activeLevelConfig = null;
 let counterweights = [];
 let trailingShadow = null;
 let shadowEnabled = false;
@@ -39,9 +40,12 @@ let shadowAwakened = false;
 let stageTime = 0;
 let feedbackText = '';
 let feedbackTimer = 0;
+let reliefText = '';
+let reliefTimer = 0;
 
 function initStage(levelIndex) {
   const cfg = getLevelConfig(levelIndex);
+  activeLevelConfig = cfg;
 
   player.reset(LOGICAL_WIDTH / 2, 500);
   solenoids = cfg.solenoids.map(
@@ -51,6 +55,8 @@ function initStage(levelIndex) {
         x: s.x,
         y: s.y,
         nodeCount: s.nodeCount,
+        heatPerPulse: cfg.heatPerPulse,
+        coolRate: cfg.coolRate,
       })
   );
   activeSolenoid = solenoids[0];
@@ -59,6 +65,7 @@ function initStage(levelIndex) {
     sequenceLength: cfg.sequenceLength,
     beatInterval: cfg.beatInterval,
     timingWindowMs: cfg.timingWindowMs,
+    perfectRatio: cfg.perfectRatio,
     allowPolarity: cfg.allowPolarity,
     allowHold: cfg.allowHold,
   });
@@ -66,7 +73,28 @@ function initStage(levelIndex) {
   counterweights = cfg.counterweights.map((cw) => new StoneCounterweight(cw));
   activeRhythm.onMiss = () => {
     for (const cw of counterweights) {
-      cw.addStress(0.14, audio);
+      cw.addStress(cfg.missStressSpike ?? 0.14, audio);
+    }
+  };
+  activeRhythm.onHit = (result) => {
+    if (result.quality === 'Perfect' && counterweights.length > 0 && cfg.perfectStressRelief > 0) {
+      const chainScale = result.perfectStreak >= 2
+        ? 1 + Math.min(3, result.perfectStreak - 2) * 0.35
+        : 0.5;
+      const relief = Math.min(0.22, cfg.perfectStressRelief * chainScale);
+      let relievedAny = false;
+      for (const cw of counterweights) {
+        if (cw.stress > 0 && !cw.shattered) {
+          cw.relieveStress(relief);
+          particles.spawnRipple(cw.x, cw.y, '#3ee6a8', 60);
+          relievedAny = true;
+        }
+      }
+      if (relievedAny) {
+        const label = result.perfectStreak >= 2 ? `CHAIN x${result.perfectStreak} ` : '';
+        reliefText = `${label}-${Math.round(relief * 100)}% STRESS`;
+        reliefTimer = 0.85;
+      }
     }
   };
 
@@ -76,6 +104,8 @@ function initStage(levelIndex) {
   trailingShadow = shadowEnabled ? new TrailingShadow(3.0) : null;
   feedbackText = '';
   feedbackTimer = 0;
+  reliefText = '';
+  reliefTimer = 0;
 }
 
 gameState.onChange((next, _prev, meta) => {
@@ -171,6 +201,7 @@ function update(dt) {
     }
 
     if (feedbackTimer > 0) feedbackTimer = Math.max(0, feedbackTimer - dt);
+    if (reliefTimer > 0) reliefTimer = Math.max(0, reliefTimer - dt);
 
     let pressedNode = input.getPressedNodeIndex();
     if (pressedNode === -1 && input.mouse.justPressed) {
@@ -192,7 +223,12 @@ function update(dt) {
           }
         }
         if (quality) {
-          feedbackText = quality.toUpperCase();
+          const mult = activeRhythm.getMultiplier();
+          feedbackText = quality === 'Miss'
+            ? 'MISS'
+            : mult > 1
+              ? `${quality.toUpperCase()}  ${mult.toFixed(1)}x`
+              : quality.toUpperCase();
           feedbackTimer = 0.7;
         }
       }
@@ -241,12 +277,59 @@ function render() {
     particles.render(ctx);
     telemetry.render(ctx, activeSolenoid, 24, 24);
 
+    // Compact score & combo multiplier readout
+    const panelW = 200;
+    const panelX = LOGICAL_WIDTH - panelW - 24;
+    const panelY = 24;
+    ctx.save();
+    ctx.fillStyle = 'rgba(6, 18, 14, 0.82)';
+    ctx.strokeStyle = activeRhythm.perfectStreak >= 2 ? '#7effd4' : 'rgba(200, 159, 84, 0.55)';
+    ctx.lineWidth = 1.5;
+    ctx.fillRect(panelX, panelY, panelW, 82);
+    ctx.strokeRect(panelX, panelY, panelW, 82);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#c89f54';
+    ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`SCORE`, panelX + 10, panelY + 8);
+    ctx.fillStyle = '#e8f5ef';
+    ctx.font = '700 18px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(String(activeRhythm.score), panelX + 10, panelY + 24);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = activeRhythm.combo > 0 ? '#3ee6a8' : 'rgba(232, 245, 239, 0.55)';
+    ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`${activeRhythm.getMultiplier().toFixed(1)}x`, panelX + panelW - 10, panelY + 25);
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = 'rgba(232, 245, 239, 0.72)';
+    ctx.font = '500 10px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(
+      `COMBO ${activeRhythm.combo}  |  ±${activeLevelConfig ? activeLevelConfig.timingWindowMs : 250}ms`,
+      panelX + 10,
+      panelY + 52
+    );
+    if (activeRhythm.perfectStreak >= 2) {
+      ctx.fillStyle = '#7effd4';
+      ctx.fillText(`PERFECT CHAIN: ${activeRhythm.perfectStreak}`, panelX + 10, panelY + 66);
+    }
+    ctx.restore();
+
     if (feedbackTimer > 0 && feedbackText) {
       ctx.save();
       ctx.fillStyle = feedbackText === 'MISS' || feedbackText === 'SEQUENCE RESET' ? '#ff8a8a' : '#7effd4';
       ctx.font = '700 22px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText(feedbackText, LOGICAL_WIDTH / 2, 165);
+      ctx.restore();
+    }
+    if (reliefTimer > 0 && reliefText) {
+      ctx.save();
+      ctx.fillStyle = '#ffd584';
+      ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(reliefText, LOGICAL_WIDTH / 2, 190);
       ctx.restore();
     }
     ctx.restore();
