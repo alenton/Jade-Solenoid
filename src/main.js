@@ -11,6 +11,7 @@ import { StoneCounterweight } from './counterweight.js';
 import { TrailingShadow } from './shadow.js';
 import { getLevelConfig } from './levels.js';
 import { HUD } from './hud.js';
+import { ScreenUI } from './ui.js';
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
@@ -30,6 +31,7 @@ const audio = new AudioEngine();
 const telemetry = new SolenoidTelemetry();
 const particles = new ParticleSystem(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 const hud = new HUD(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+const screenUI = new ScreenUI(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
 let solenoids = [];
 let activeSolenoid = null;
@@ -44,6 +46,15 @@ let feedbackText = '';
 let feedbackTimer = 0;
 let reliefText = '';
 let reliefTimer = 0;
+let failReason = '';
+let perfectHits = 0;
+let goodHits = 0;
+let totalAttempts = 0;
+let lastStageStats = null;
+const clearedLevels = new Set();
+let campaignScore = 0;
+let campaignPerfects = 0;
+let campaignTime = 0;
 
 function initStage(levelIndex) {
   const cfg = getLevelConfig(levelIndex);
@@ -100,6 +111,9 @@ function initStage(levelIndex) {
     }
   };
 
+  particles.hitStopTimer = 0;
+  particles.shakeTime = 0;
+  particles.shakeIntensity = 0;
   shadowEnabled = cfg.shadowEnabled;
   shadowAwakened = false;
   stageTime = 0;
@@ -108,11 +122,57 @@ function initStage(levelIndex) {
   feedbackTimer = 0;
   reliefText = '';
   reliefTimer = 0;
+  failReason = '';
+  perfectHits = 0;
+  goodHits = 0;
+  totalAttempts = 0;
+}
+
+function buildStageStats() {
+  const cfg = activeLevelConfig || getLevelConfig(gameState.levelIndex);
+  const pinsLocked = activeRhythm ? activeRhythm.sequence.filter((s) => s.hit).length : 0;
+  const totalPins = activeRhythm ? activeRhythm.sequence.length : cfg.sequenceLength;
+  const accuracy = totalAttempts > 0 ? Math.round(((perfectHits + goodHits) / totalAttempts) * 100) : 0;
+  return {
+    levelId: cfg.id,
+    levelName: cfg.name,
+    score: activeRhythm ? activeRhythm.score : 0,
+    bestCombo: activeRhythm ? activeRhythm.bestCombo : 0,
+    perfects: perfectHits,
+    goods: goodHits,
+    accuracy,
+    pinsLocked,
+    totalPins,
+    stageTime,
+    failReason,
+    campaignScore,
+    campaignPerfects,
+    campaignTime,
+    levelsCleared: clearedLevels.size,
+  };
+}
+
+function resetCampaignStats() {
+  campaignScore = 0;
+  campaignPerfects = 0;
+  campaignTime = 0;
+}
+
+function triggerInstantRestart() {
+  gameState.transition(GAME_STATES.PLAYING, { levelIndex: gameState.levelIndex });
 }
 
 gameState.onChange((next, _prev, meta) => {
   if (next === GAME_STATES.PLAYING) {
     initStage(typeof meta.levelIndex === 'number' ? meta.levelIndex : gameState.levelIndex);
+  } else if (next === GAME_STATES.LEVEL_COMPLETE) {
+    clearedLevels.add(gameState.levelIndex);
+    campaignScore += activeRhythm ? activeRhythm.score : 0;
+    campaignPerfects += perfectHits;
+    campaignTime += stageTime;
+    lastStageStats = buildStageStats();
+  } else if (next === GAME_STATES.GAME_OVER || next === GAME_STATES.VICTORY) {
+    lastStageStats = buildStageStats();
   }
 });
 
@@ -124,27 +184,66 @@ function handleStateInput() {
     audio.unlock();
   }
 
-  if (input.wasKeyPressed('KeyR') && !gameState.is(GAME_STATES.MENU)) {
-    gameState.transition(GAME_STATES.PLAYING, { levelIndex: gameState.levelIndex });
+  if (!gameState.is(GAME_STATES.PLAYING) && input.mouse.justPressed && screenUI.hitMuteToggle(input.mouse.x, input.mouse.y)) {
+    audio.setMuted(!audio.muted);
+    return;
+  }
+
+  if (gameState.is(GAME_STATES.PLAYING)) {
+    if (input.wasKeyPressed('KeyR')) {
+      triggerInstantRestart();
+      return;
+    }
+    if (input.wasKeyPressed('KeyM') || input.wasKeyPressed('Escape')) {
+      screenUI.selectedLevel = gameState.levelIndex;
+      gameState.transition(GAME_STATES.MENU, { levelIndex: gameState.levelIndex });
+      return;
+    }
+    if (input.mouse.justPressed) {
+      const action = screenUI.hitPlayingControls(input.mouse.x, input.mouse.y);
+      if (action === 'mute') {
+        audio.setMuted(!audio.muted);
+        return;
+      }
+      if (action === 'restart') {
+        triggerInstantRestart();
+        return;
+      }
+      if (action === 'menu') {
+        screenUI.selectedLevel = gameState.levelIndex;
+        gameState.transition(GAME_STATES.MENU, { levelIndex: gameState.levelIndex });
+        return;
+      }
+    }
     return;
   }
 
   if (gameState.is(GAME_STATES.MENU)) {
-    if (input.wasKeyPressed('Space') || input.mouse.justPressed) {
-      gameState.transition(GAME_STATES.PLAYING, { levelIndex: 0 });
+    const cmd = screenUI.handleMenuInput(input, audio, particles);
+    if (cmd && cmd.action === 'start') {
+      if (cmd.levelIndex === 0) resetCampaignStats();
+      gameState.transition(GAME_STATES.PLAYING, { levelIndex: cmd.levelIndex });
     }
-  } else if (gameState.is(GAME_STATES.LEVEL_COMPLETE)) {
-    if (input.wasKeyPressed('Space') || input.mouse.justPressed) {
-      if (gameState.levelIndex + 1 < gameState.totalLevels) {
-        gameState.transition(GAME_STATES.PLAYING, { levelIndex: gameState.levelIndex + 1 });
-      } else {
-        gameState.transition(GAME_STATES.VICTORY);
-      }
+    return;
+  }
+
+  const cmd = screenUI.handleModalInput(input, gameState.current, gameState.stateTime);
+  if (!cmd) return;
+
+  if (cmd.action === 'restart') {
+    triggerInstantRestart();
+  } else if (cmd.action === 'menu') {
+    screenUI.selectedLevel = gameState.levelIndex;
+    gameState.transition(GAME_STATES.MENU, { levelIndex: gameState.levelIndex });
+  } else if (cmd.action === 'next') {
+    if (gameState.levelIndex + 1 < gameState.totalLevels) {
+      gameState.transition(GAME_STATES.PLAYING, { levelIndex: gameState.levelIndex + 1 });
+    } else {
+      gameState.transition(GAME_STATES.VICTORY);
     }
-  } else if (gameState.is(GAME_STATES.GAME_OVER) || gameState.is(GAME_STATES.VICTORY)) {
-    if (input.wasKeyPressed('Space') || input.mouse.justPressed) {
-      gameState.transition(GAME_STATES.MENU, { levelIndex: 0 });
-    }
+  } else if (cmd.action === 'playAgain') {
+    resetCampaignStats();
+    gameState.transition(GAME_STATES.PLAYING, { levelIndex: 0 });
   }
 }
 
@@ -152,8 +251,24 @@ function update(dt) {
   elapsed += dt;
   gameState.update(dt);
   environment.update(dt);
+  screenUI.update(dt, input, gameState.current);
+
+  if (gameState.is(GAME_STATES.MENU)) {
+    particles.update(dt);
+    handleStateInput();
+    input.endFrame();
+    return;
+  }
 
   if (gameState.is(GAME_STATES.PLAYING) && activeSolenoid && activeRhythm) {
+    // Allow zero-latency R restart even during hit-stop
+    if (input.wasKeyPressed('KeyR')) {
+      audio.unlock();
+      triggerInstantRestart();
+      input.endFrame();
+      return;
+    }
+
     const simActive = particles.update(dt);
     if (!simActive) {
       input.endFrame();
@@ -190,15 +305,28 @@ function update(dt) {
         audio.playShadowHum();
       }
       if (trailingShadow.checkPlayerCollision(player)) {
+        failReason = 'Contacted the 3.0s Trailing Shadow';
+        audio.playShadowHum();
         gameState.transition(GAME_STATES.GAME_OVER);
+        input.endFrame();
         return;
       }
     }
 
     for (const cw of counterweights) {
       cw.update(dt);
-      if (cw.shattered || cw.checkPlayerCollision(player)) {
+      if (cw.shattered) {
+        failReason = 'Stone counterweight shattered at 100% stress';
+        audio.playStoneCrack(1.0);
         gameState.transition(GAME_STATES.GAME_OVER);
+        input.endFrame();
+        return;
+      }
+      if (cw.checkPlayerCollision(player)) {
+        failReason = 'Crushed by a moving stone counterweight';
+        audio.playStoneCrack(1.0);
+        gameState.transition(GAME_STATES.GAME_OVER);
+        input.endFrame();
         return;
       }
     }
@@ -208,7 +336,10 @@ function update(dt) {
 
     let pressedNode = input.getPressedNodeIndex();
     if (pressedNode === -1 && input.mouse.justPressed) {
-      pressedNode = activeSolenoid.hitTestNode(input.mouse.x, input.mouse.y);
+      const hitControl = screenUI.hitPlayingControls(input.mouse.x, input.mouse.y) !== null;
+      if (!hitControl) {
+        pressedNode = activeSolenoid.hitTestNode(input.mouse.x, input.mouse.y);
+      }
     }
 
     if (pressedNode >= 0 && pressedNode < activeSolenoid.nodeCount) {
@@ -216,6 +347,11 @@ function update(dt) {
       if (pulsed) {
         const node = activeSolenoid.nodes[pressedNode];
         const quality = activeRhythm.evaluateHit(pressedNode, activeSolenoid, audio);
+        if (quality) {
+          totalAttempts += 1;
+          if (quality === 'Perfect') perfectHits += 1;
+          else if (quality === 'Good') goodHits += 1;
+        }
         if (node) {
           const color = quality === 'Miss' ? '#e85d5d' : '#7effd4';
           particles.spawnSparks(node.x, node.y, quality === 'Perfect' ? 14 : 8, color);
@@ -241,6 +377,8 @@ function update(dt) {
       const allHit = activeRhythm.sequence.every((s) => s.hit);
       if (allHit) {
         gameState.transition(GAME_STATES.LEVEL_COMPLETE);
+        input.endFrame();
+        return;
       } else {
         // Retry sequence if any beat was missed
         for (const n of activeSolenoid.nodes) n.locked = false;
@@ -292,36 +430,20 @@ function render() {
       reliefText,
       reliefTimer,
     });
+    screenUI.renderPlayingControls(ctx, audio.muted);
     ctx.restore();
     return;
   }
   ctx.restore();
 
-  const pulse = 0.5 + 0.5 * Math.sin(elapsed * 2.2);
-  ctx.save();
-  ctx.translate(LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2);
-  ctx.strokeStyle = `rgba(200, 159, 84, ${0.35 + pulse * 0.35})`;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(0, 0, 72 + pulse * 6, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.fillStyle = '#e8f5ef';
-  ctx.font = '600 32px "Segoe UI", system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('JADE SOLENOID', 0, -16);
-
-  ctx.fillStyle = '#c89f54';
-  ctx.font = '500 14px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(`STATE: ${gameState.current} | LEVEL ${gameState.levelIndex + 1}`, 0, 18);
-
   if (gameState.is(GAME_STATES.MENU)) {
-    ctx.fillStyle = 'rgba(232, 245, 239, 0.72)';
-    ctx.font = '400 13px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('Press SPACE or Click to Enter', 0, 44);
+    screenUI.renderMenu(ctx, clearedLevels, audio.muted);
+    particles.render(ctx);
+    return;
   }
-  ctx.restore();
+
+  const stats = lastStageStats || buildStageStats();
+  screenUI.renderModal(ctx, gameState.current, stats, gameState.totalLevels, audio.muted);
 }
 
 function loop(now) {
