@@ -4,11 +4,15 @@ export class RhythmEngine {
     sequenceLength = 3,
     beatInterval = 0.85,
     timingWindowMs = 250,
+    allowPolarity = false,
+    allowHold = false,
   } = {}) {
     this.nodeCount = nodeCount;
     this.sequenceLength = sequenceLength;
     this.beatInterval = beatInterval;
     this.timingWindowSec = timingWindowMs / 1000;
+    this.allowPolarity = allowPolarity;
+    this.allowHold = allowHold;
 
     this.elapsed = 0;
     this.lastTickBeat = -1;
@@ -30,6 +34,8 @@ export class RhythmEngine {
       this.sequence.push({
         nodeIndex: Math.floor(Math.random() * this.nodeCount),
         beatTime: leadIn + i * this.beatInterval,
+        polarity: this.allowPolarity && i % 2 === 1 ? -1 : 1,
+        isHold: this.allowHold && i % 3 === 2,
         hit: false,
         missed: false,
         quality: null,
@@ -55,7 +61,10 @@ export class RhythmEngine {
       const delta = step.beatTime - this.elapsed;
       if (delta <= 0.25 && delta >= -this.timingWindowSec) {
         const node = solenoid.nodes[step.nodeIndex];
-        if (node) node.highlight = Math.max(node.highlight, 0.85);
+        if (node) {
+          node.highlight = Math.max(node.highlight, 0.85);
+          node.polarity = step.polarity;
+        }
       }
 
       if (this.elapsed - step.beatTime > this.timingWindowSec) {
@@ -122,8 +131,10 @@ export class RhythmEngine {
 
         ctx.strokeStyle = timeToBeat <= this.timingWindowSec * 0.45
           ? 'rgba(126, 255, 212, 0.92)'
-          : 'rgba(200, 159, 84, 0.78)';
-        ctx.lineWidth = 2.5;
+          : step.polarity < 0
+            ? 'rgba(245, 158, 11, 0.85)'
+            : 'rgba(200, 159, 84, 0.78)';
+        ctx.lineWidth = step.isHold ? 4 : 2.5;
         ctx.beginPath();
         ctx.arc(node.x, node.y, ringRadius, 0, Math.PI * 2);
         ctx.stroke();

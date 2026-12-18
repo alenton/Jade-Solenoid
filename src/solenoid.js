@@ -11,6 +11,8 @@ export class SolenoidNode {
     this.plungerPos = 0;  // x (0..1, 1 = fully actuated into pin-lock)
     this.locked = false;
     this.highlight = 0;   // Visual cue glow (0..1)
+    this.polarity = 1;    // 1 = North (Jade), -1 = South (Amber)
+    this.holdProgress = 0;
   }
 
   pulse() {
@@ -157,7 +159,11 @@ export class JadeSolenoid {
 
       // Jade node socket
       ctx.fillStyle = node.locked ? '#1c664e' : '#081d17';
-      ctx.strokeStyle = node.highlight > 0.1 ? '#7effd4' : '#3ee6a8';
+      ctx.strokeStyle = node.highlight > 0.1
+        ? '#7effd4'
+        : node.polarity < 0
+          ? '#f59e0b'
+          : '#3ee6a8';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
