@@ -44,6 +44,8 @@ export class ScreenUI {
 
     this.playBtnRect = { x: width / 2 - 125, y: 568, w: 250, h: 48 };
     this.muteBtnRect = { x: width - 118, y: 16, w: 100, h: 30 };
+    this.assistBtnRect = { x: 18, y: 16, w: 138, h: 30 };
+    this.glyphBtnRect = { x: 166, y: 16, w: 148, h: 30 };
     this.playingMuteRect = { x: width - 238, y: 102, w: 54, h: 24 };
     this.playingMenuRect = { x: width - 178, y: 102, w: 72, h: 24 };
     this.playingRestartRect = { x: width - 100, y: 102, w: 82, h: 24 };
@@ -85,6 +87,12 @@ export class ScreenUI {
     return hitRect(mx, my, this.muteBtnRect);
   }
 
+  hitOptionToggle(mx, my) {
+    if (hitRect(mx, my, this.assistBtnRect)) return 'beatAssist';
+    if (hitRect(mx, my, this.glyphBtnRect)) return 'colorblindMode';
+    return null;
+  }
+
   hitPlayingControls(mx, my) {
     if (hitRect(mx, my, this.playingMuteRect)) return 'mute';
     if (hitRect(mx, my, this.playingRestartRect)) return 'restart';
@@ -92,14 +100,30 @@ export class ScreenUI {
     return null;
   }
 
-  handleMenuInput(input, audio, particles) {
-    // Keyboard level navigation
+  handleMenuInput(input, audio, particles, storage = null) {
+    const canPick = (idx) => !storage || storage.isLevelUnlocked(idx);
+
+    // Keyboard level navigation (skips locked levels or clamps to unlocked)
     if (input.wasKeyPressed('ArrowLeft') || input.wasKeyPressed('KeyA')) {
-      this.selectedLevel = (this.selectedLevel + LEVELS.length - 1) % LEVELS.length;
-      if (audio) audio.playMetronomeTick(false);
+      let next = this.selectedLevel;
+      for (let i = 1; i <= LEVELS.length; i++) {
+        const cand = (this.selectedLevel + LEVELS.length - i) % LEVELS.length;
+        if (canPick(cand)) { next = cand; break; }
+      }
+      if (next !== this.selectedLevel) {
+        this.selectedLevel = next;
+        if (audio) audio.playMetronomeTick(false);
+      }
     } else if (input.wasKeyPressed('ArrowRight') || input.wasKeyPressed('KeyD')) {
-      this.selectedLevel = (this.selectedLevel + 1) % LEVELS.length;
-      if (audio) audio.playMetronomeTick(true);
+      let next = this.selectedLevel;
+      for (let i = 1; i <= LEVELS.length; i++) {
+        const cand = (this.selectedLevel + i) % LEVELS.length;
+        if (canPick(cand)) { next = cand; break; }
+      }
+      if (next !== this.selectedLevel) {
+        this.selectedLevel = next;
+        if (audio) audio.playMetronomeTick(true);
+      }
     }
 
     // Pulse preview solenoid via 1–3 keys
@@ -133,9 +157,13 @@ export class ScreenUI {
         return null;
       }
 
-      // Level card selection (clicking already-selected card launches it)
+      // Level card selection (only unlocked levels are selectable; clicking selected launches it)
       for (const rect of this.levelRects) {
         if (hitRect(mx, my, rect)) {
+          if (!canPick(rect.index)) {
+            if (audio) audio.playJadeChime(0, 'Miss');
+            return null;
+          }
           if (this.selectedLevel === rect.index) {
             return { action: 'start', levelIndex: rect.index };
           }
@@ -145,12 +173,12 @@ export class ScreenUI {
         }
       }
 
-      if (hitRect(mx, my, this.playBtnRect)) {
+      if (hitRect(mx, my, this.playBtnRect) && canPick(this.selectedLevel)) {
         return { action: 'start', levelIndex: this.selectedLevel };
       }
     }
 
-    if (input.wasKeyPressed('Space') || input.wasKeyPressed('Enter')) {
+    if ((input.wasKeyPressed('Space') || input.wasKeyPressed('Enter')) && canPick(this.selectedLevel)) {
       return { action: 'start', levelIndex: this.selectedLevel };
     }
 
@@ -239,7 +267,31 @@ export class ScreenUI {
     ctx.restore();
   }
 
-  renderMenu(ctx, clearedLevels, muted) {
+  renderOptionButtons(ctx, options = {}) {
+    const assistOn = Boolean(options.beatAssist);
+    const cbOn = Boolean(options.colorblindMode);
+    const chips = [
+      { rect: this.assistBtnRect, label: assistOn ? 'BEAT ASSIST: ON (B)' : 'BEAT ASSIST: OFF (B)', active: assistOn },
+      { rect: this.glyphBtnRect, label: cbOn ? 'CB GLYPHS: ON (C)' : 'CB GLYPHS: OFF (C)', active: cbOn },
+    ];
+    ctx.save();
+    for (const c of chips) {
+      ctx.fillStyle = c.active ? 'rgba(24, 77, 59, 0.92)' : 'rgba(6, 18, 14, 0.84)';
+      ctx.strokeStyle = c.active ? '#7effd4' : 'rgba(200, 159, 84, 0.5)';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(c.rect.x, c.rect.y, c.rect.w, c.rect.h);
+      ctx.strokeRect(c.rect.x, c.rect.y, c.rect.w, c.rect.h);
+
+      ctx.fillStyle = c.active ? '#7effd4' : 'rgba(232, 245, 239, 0.78)';
+      ctx.font = '600 10px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(c.label, c.rect.x + c.rect.w / 2, c.rect.y + c.rect.h / 2);
+    }
+    ctx.restore();
+  }
+
+  renderMenu(ctx, clearedLevels, muted, storage = null, options = {}) {
     // Soft scrim over terrace for crisp typography
     ctx.save();
     ctx.fillStyle = 'rgba(4, 14, 11, 0.52)';
@@ -263,14 +315,21 @@ export class ScreenUI {
     ctx.fillText('Click the copper-inlaid nodes below (or press 1–3) to test the solenoid', this.width / 2, 232);
 
     // Interactive Solenoid Preview
-    this.previewSolenoid.render(ctx);
+    this.previewSolenoid.render(ctx, { colorblindMode: options.colorblindMode });
 
     // Previewed level descriptor
     const previewIdx = this.hoveredLevel >= 0 ? this.hoveredLevel : this.selectedLevel;
     const cfg = LEVELS[previewIdx] || LEVELS[0];
-    ctx.fillStyle = '#ffd584';
+    const previewUnlocked = !storage || storage.isLevelUnlocked(previewIdx);
+    const bestScore = storage ? storage.getBestScore(previewIdx) : 0;
+    const bestAcc = storage ? storage.getBestAccuracy(previewIdx) : 0;
+    ctx.fillStyle = previewUnlocked ? '#ffd584' : 'rgba(232, 245, 239, 0.55)';
     ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`LEVEL ${cfg.id}  ·  ${cfg.name.toUpperCase()}`, this.width / 2, 422);
+    ctx.fillText(
+      `LEVEL ${cfg.id}  ·  ${cfg.name.toUpperCase()}${previewUnlocked ? '' : '  [LOCKED]'}`,
+      this.width / 2,
+      422
+    );
 
     const tags = [
       `${cfg.solenoids.length > 1 ? `${cfg.solenoids.length}× ` : ''}${cfg.solenoids[0].nodeCount}-Node`,
@@ -280,39 +339,51 @@ export class ScreenUI {
     if (cfg.counterweights.length > 0) tags.push(`${cfg.counterweights.length} Counterweight${cfg.counterweights.length > 1 ? 's' : ''}`);
     if (cfg.shadowEnabled) tags.push('3.0s Shadow');
     if (cfg.allowPolarity) tags.push('Polarity');
+    if (bestScore > 0) tags.push(`BEST ${bestScore} (${bestAcc}%)`);
 
-    ctx.fillStyle = 'rgba(232, 245, 239, 0.78)';
+    ctx.fillStyle = previewUnlocked ? 'rgba(232, 245, 239, 0.78)' : 'rgba(255, 160, 160, 0.8)';
     ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`${cfg.subtitle}  —  ${tags.join('  ·  ')}`, this.width / 2, 446);
+    ctx.fillText(
+      previewUnlocked
+        ? `${cfg.subtitle}  —  ${tags.join('  ·  ')}`
+        : `Clear Level ${previewIdx} to unlock this terrace`,
+      this.width / 2,
+      446
+    );
 
     // 7-Level Selector cards
     for (const rect of this.levelRects) {
       const lvl = LEVELS[rect.index];
+      const unlocked = !storage || storage.isLevelUnlocked(rect.index);
       const selected = rect.index === this.selectedLevel;
       const hovered = rect.index === this.hoveredLevel;
       const cleared = clearedLevels && clearedLevels.has(rect.index);
 
-      ctx.fillStyle = selected
-        ? '#184d3b'
-        : hovered
-          ? '#12392c'
-          : 'rgba(6, 20, 15, 0.9)';
-      ctx.strokeStyle = selected
-        ? '#7effd4'
-        : cleared
-          ? '#3ee6a8'
+      ctx.fillStyle = !unlocked
+        ? 'rgba(8, 14, 12, 0.65)'
+        : selected
+          ? '#184d3b'
           : hovered
-            ? '#ffd584'
-            : 'rgba(200, 159, 84, 0.45)';
+            ? '#12392c'
+            : 'rgba(6, 20, 15, 0.9)';
+      ctx.strokeStyle = !unlocked
+        ? 'rgba(140, 160, 150, 0.25)'
+        : selected
+          ? '#7effd4'
+          : cleared
+            ? '#3ee6a8'
+            : hovered
+              ? '#ffd584'
+              : 'rgba(200, 159, 84, 0.45)';
       ctx.lineWidth = selected ? 2.5 : 1.5;
       ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
       ctx.strokeRect(rect.x, rect.y, rect.w, rect.h);
 
-      ctx.fillStyle = selected ? '#7effd4' : '#e8f5ef';
+      ctx.fillStyle = !unlocked ? 'rgba(180, 195, 190, 0.4)' : selected ? '#7effd4' : '#e8f5ef';
       ctx.font = '700 20px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(`${lvl.id}`, rect.x + rect.w / 2, rect.y + 22);
+      ctx.fillText(unlocked ? `${lvl.id}` : '🔒', rect.x + rect.w / 2, rect.y + 22);
 
-      ctx.fillStyle = 'rgba(200, 159, 84, 0.9)';
+      ctx.fillStyle = unlocked ? 'rgba(200, 159, 84, 0.9)' : 'rgba(160, 175, 170, 0.4)';
       ctx.font = '600 9px "Segoe UI", system-ui, sans-serif';
       ctx.fillText(`${lvl.solenoids[0].nodeCount}N · ±${lvl.timingWindowMs}`, rect.x + rect.w / 2, rect.y + 42);
 
@@ -324,7 +395,7 @@ export class ScreenUI {
       const dotGap = 10;
       const dotStart = rect.x + rect.w / 2 - ((dots.length - 1) * dotGap) / 2;
       for (let d = 0; d < dots.length; d++) {
-        ctx.fillStyle = dots[d];
+        ctx.fillStyle = unlocked ? dots[d] : 'rgba(140, 155, 150, 0.25)';
         ctx.beginPath();
         ctx.arc(dotStart + d * dotGap, rect.y + 55, 3, 0, Math.PI * 2);
         ctx.fill();
@@ -347,13 +418,14 @@ export class ScreenUI {
     // Compact legend
     ctx.fillStyle = 'rgba(232, 245, 239, 0.56)';
     ctx.font = '400 11px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('WASD/Arrows: Move  ·  Shift: Dash  ·  1–6 / Click: Pulse  ·  R: Instant Restart  ·  Space: Launch', this.width / 2, 650);
+    ctx.fillText('WASD/Arrows: Move  ·  Shift: Dash  ·  1–6/Click: Pulse  ·  B: Beat Assist  ·  C: CB Glyphs  ·  R: Restart', this.width / 2, 650);
     ctx.restore();
 
+    this.renderOptionButtons(ctx, options);
     this.renderMuteButton(ctx, muted);
   }
 
-  renderModal(ctx, state, stats, totalLevels, muted) {
+  renderModal(ctx, state, stats, totalLevels, muted, options = {}) {
     ctx.save();
     ctx.fillStyle = 'rgba(4, 12, 10, 0.72)';
     ctx.fillRect(0, 0, this.width, this.height);
@@ -413,6 +485,12 @@ export class ScreenUI {
     ctx.fillStyle = state === 'GAME_OVER' ? '#ff9b9b' : 'rgba(232, 245, 239, 0.78)';
     ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
     ctx.fillText(sub, this.width / 2, my + 108);
+
+    if (stats.isNewBestScore && state !== 'GAME_OVER') {
+      ctx.fillStyle = '#ffd584';
+      ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText('★ NEW HIGH SCORE SAVED', this.width / 2, my + 127);
+    }
 
     // Stats Grid (2x2)
     const cells = state === 'VICTORY'
@@ -480,6 +558,7 @@ export class ScreenUI {
     }
 
     ctx.restore();
+    this.renderOptionButtons(ctx, options);
     this.renderMuteButton(ctx, muted);
   }
 

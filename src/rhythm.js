@@ -1,3 +1,5 @@
+import { NODE_GLYPHS, COLORBLIND_PALETTE, drawNodeGlyph } from './solenoid.js';
+
 export class RhythmEngine {
   constructor({
     nodeCount = 2,
@@ -171,7 +173,10 @@ export class RhythmEngine {
     return quality;
   }
 
-  render(ctx, solenoid) {
+  render(ctx, solenoid, options = {}) {
+    const beatAssist = Boolean(options.beatAssist);
+    const colorblindMode = Boolean(options.colorblindMode);
+
     // Contracting beat ring on upcoming target node
     for (const step of this.sequence) {
       if (step.hit || step.missed) continue;
@@ -181,36 +186,113 @@ export class RhythmEngine {
         if (!node) continue;
         const progress = Math.max(0, Math.min(1, timeToBeat / (this.beatInterval * 1.4)));
         const ringRadius = node.radius + 6 + progress * 34;
+        const inPerfect = Math.abs(timeToBeat) <= this.timingWindowSec * this.perfectRatio;
+        const glyph = NODE_GLYPHS[step.nodeIndex % NODE_GLYPHS.length];
+        const cbColor = COLORBLIND_PALETTE[step.nodeIndex % COLORBLIND_PALETTE.length];
 
-        ctx.strokeStyle = timeToBeat <= this.timingWindowSec * this.perfectRatio
-          ? 'rgba(126, 255, 212, 0.92)'
-          : step.polarity < 0
-            ? 'rgba(245, 158, 11, 0.85)'
-            : 'rgba(200, 159, 84, 0.78)';
-        ctx.lineWidth = step.isHold ? 4 : 2.5;
-        ctx.beginPath();
-        ctx.arc(node.x, node.y, ringRadius, 0, Math.PI * 2);
+        ctx.save();
+        ctx.strokeStyle = inPerfect
+          ? '#7effd4'
+          : colorblindMode
+            ? cbColor
+            : step.polarity < 0
+              ? 'rgba(245, 158, 11, 0.85)'
+              : 'rgba(200, 159, 84, 0.78)';
+        ctx.lineWidth = step.isHold ? 4 : inPerfect ? 3.5 : 2.5;
+        if (step.polarity < 0) ctx.setLineDash([7, 4]);
+        if (colorblindMode) {
+          drawNodeGlyph(ctx, glyph, node.x, node.y, ringRadius);
+        } else {
+          ctx.beginPath();
+          ctx.arc(node.x, node.y, ringRadius, 0, Math.PI * 2);
+        }
         ctx.stroke();
+        ctx.restore();
         break;
       }
     }
 
     // Sequence progress pips above solenoid
-    const pipSpacing = 22;
+    const pipSpacing = 24;
     const startX = solenoid.x - ((this.sequence.length - 1) * pipSpacing) / 2;
     const pipY = solenoid.y - 76;
 
     for (let i = 0; i < this.sequence.length; i++) {
       const step = this.sequence[i];
       const px = startX + i * pipSpacing;
+      const glyph = NODE_GLYPHS[step.nodeIndex % NODE_GLYPHS.length];
+      const cbColor = COLORBLIND_PALETTE[step.nodeIndex % COLORBLIND_PALETTE.length];
+
       ctx.fillStyle = step.hit
         ? '#3ee6a8'
         : step.missed
           ? '#e85d5d'
-          : 'rgba(200, 159, 84, 0.35)';
+          : colorblindMode
+            ? cbColor
+            : 'rgba(200, 159, 84, 0.35)';
+      if (colorblindMode) {
+        ctx.globalAlpha = step.hit || step.missed ? 1 : 0.72;
+        drawNodeGlyph(ctx, glyph, px, pipY, 7);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        if (step.hit || step.missed) {
+          ctx.fillStyle = '#06120e';
+          ctx.font = '700 8px "Segoe UI", system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(step.hit ? '✓' : '✕', px, pipY + 0.5);
+        }
+      } else {
+        ctx.beginPath();
+        ctx.arc(px, pipY, 6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Visual beat-assist scrolling timeline bar beneath the solenoid
+    if (beatAssist) {
+      const barW = Math.max(240, solenoid.nodeCount * 68);
+      const barH = 24;
+      const barX = solenoid.x - barW / 2;
+      const barY = solenoid.y + 68;
+      const hitX = barX + 54;
+      const spanSec = this.beatInterval * 2.4;
+
+      ctx.save();
+      ctx.fillStyle = 'rgba(6, 18, 14, 0.88)';
+      ctx.strokeStyle = 'rgba(62, 230, 168, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(barX, barY, barW, barH);
+      ctx.strokeRect(barX, barY, barW, barH);
+
+      // Perfect timing zone highlight
+      const zoneW = Math.max(10, (this.timingWindowSec * 2 / spanSec) * (barW - 64));
+      ctx.fillStyle = 'rgba(62, 230, 168, 0.18)';
+      ctx.fillRect(hitX - zoneW / 2, barY + 2, zoneW, barH - 4);
+      ctx.strokeStyle = '#7effd4';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(px, pipY, 6, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(hitX, barY - 2);
+      ctx.lineTo(hitX, barY + barH + 2);
+      ctx.stroke();
+
+      for (const step of this.sequence) {
+        if (step.hit || step.missed) continue;
+        const dt = step.beatTime - this.elapsed;
+        if (dt < -this.timingWindowSec || dt > spanSec) continue;
+        const mx = hitX + (dt / spanSec) * (barW - 64);
+        const cbColor = COLORBLIND_PALETTE[step.nodeIndex % COLORBLIND_PALETTE.length];
+        ctx.fillStyle = colorblindMode ? cbColor : step.polarity < 0 ? '#f59e0b' : '#ffd584';
+        ctx.beginPath();
+        ctx.arc(mx, barY + barH / 2, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#06120e';
+        ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(String(step.nodeIndex + 1), mx, barY + barH / 2 + 0.5);
+      }
+      ctx.restore();
     }
   }
 }

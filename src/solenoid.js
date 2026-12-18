@@ -1,3 +1,44 @@
+export const NODE_GLYPHS = ['circle', 'triangle', 'square', 'diamond', 'pentagon', 'hex'];
+export const COLORBLIND_PALETTE = ['#56B4E9', '#E69F00', '#009E73', '#F0E442', '#CC79A7', '#F8FAFC'];
+
+export function drawNodeGlyph(ctx, shape, x, y, r) {
+  ctx.beginPath();
+  if (shape === 'circle') {
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+  } else if (shape === 'triangle') {
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + r * 0.95, y + r * 0.8);
+    ctx.lineTo(x - r * 0.95, y + r * 0.8);
+    ctx.closePath();
+  } else if (shape === 'square') {
+    ctx.rect(x - r * 0.82, y - r * 0.82, r * 1.64, r * 1.64);
+  } else if (shape === 'diamond') {
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x + r, y);
+    ctx.lineTo(x, y + r);
+    ctx.lineTo(x - r, y);
+    ctx.closePath();
+  } else if (shape === 'pentagon') {
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / 5;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  } else {
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI * 2) / 6;
+      const px = x + Math.cos(a) * r;
+      const py = y + Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+  }
+}
+
 export class SolenoidNode {
   constructor(index, x, y) {
     this.index = index;
@@ -113,7 +154,8 @@ export class JadeSolenoid {
     }
   }
 
-  render(ctx) {
+  render(ctx, options = {}) {
+    const colorblindMode = Boolean(options.colorblindMode);
     const tabletW = Math.max(190, this.nodeCount * 74 + 44);
     const tabletH = 112;
     const left = this.x - tabletW / 2;
@@ -150,25 +192,38 @@ export class JadeSolenoid {
     }
 
     for (const node of this.nodes) {
+      const glyph = NODE_GLYPHS[node.index % NODE_GLYPHS.length];
+      const cbColor = COLORBLIND_PALETTE[node.index % COLORBLIND_PALETTE.length];
+
       // Magnetic flux halo
       if (node.flux > 0.05 || node.highlight > 0.05) {
         const glowAlpha = Math.max(node.flux * 0.45, node.highlight * 0.65);
-        ctx.fillStyle = `rgba(62, 230, 168, ${glowAlpha})`;
+        ctx.fillStyle = colorblindMode
+          ? cbColor
+          : `rgba(62, 230, 168, ${glowAlpha})`;
+        if (colorblindMode) ctx.globalAlpha = glowAlpha * 0.7;
         ctx.beginPath();
         ctx.arc(node.x, node.y, node.radius + 13, 0, Math.PI * 2);
         ctx.fill();
+        if (colorblindMode) ctx.globalAlpha = 1;
       }
 
-      // Jade node socket
+      // Jade node socket (distinct shape in colorblind mode)
       ctx.fillStyle = node.locked ? '#1c664e' : '#081d17';
-      ctx.strokeStyle = node.highlight > 0.1
-        ? '#7effd4'
-        : node.polarity < 0
-          ? '#f59e0b'
-          : '#3ee6a8';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+      ctx.strokeStyle = colorblindMode
+        ? cbColor
+        : node.highlight > 0.1
+          ? '#7effd4'
+          : node.polarity < 0
+            ? '#f59e0b'
+            : '#3ee6a8';
+      ctx.lineWidth = colorblindMode ? 3 : 2;
+      if (colorblindMode) {
+        drawNodeGlyph(ctx, glyph, node.x, node.y, node.radius + 2);
+      } else {
+        ctx.beginPath();
+        ctx.arc(node.x, node.y, node.radius, 0, Math.PI * 2);
+      }
       ctx.fill();
       ctx.stroke();
 
@@ -196,12 +251,21 @@ export class JadeSolenoid {
       ctx.arc(node.x, node.y - plungerLift, 7, 0, Math.PI * 2);
       ctx.fill();
 
-      // Key label
-      ctx.fillStyle = '#e8f5ef';
+      // Key label + optional colorblind glyph & polarity indicator
+      ctx.fillStyle = colorblindMode ? cbColor : '#e8f5ef';
       ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(String(node.index + 1), node.x, node.y + 38);
+      ctx.fillText(String(node.index + 1), node.x + (colorblindMode ? 6 : 0), node.y + 38);
+      if (colorblindMode) {
+        ctx.strokeStyle = cbColor;
+        ctx.lineWidth = 1.6;
+        drawNodeGlyph(ctx, glyph, node.x - 8, node.y + 38, 5);
+        ctx.stroke();
+        ctx.fillStyle = node.polarity < 0 ? '#f59e0b' : '#7effd4';
+        ctx.font = '700 10px "Segoe UI", system-ui, sans-serif';
+        ctx.fillText(node.polarity < 0 ? 'S-' : 'N+', node.x + node.radius + 11, node.y - node.radius + 4);
+      }
     }
   }
 }

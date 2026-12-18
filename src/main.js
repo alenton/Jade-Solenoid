@@ -12,6 +12,7 @@ import { TrailingShadow } from './shadow.js';
 import { getLevelConfig } from './levels.js';
 import { HUD } from './hud.js';
 import { ScreenUI } from './ui.js';
+import { ProgressStorage } from './storage.js';
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
@@ -32,6 +33,8 @@ const telemetry = new SolenoidTelemetry();
 const particles = new ParticleSystem(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 const hud = new HUD(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 const screenUI = new ScreenUI(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+const storage = new ProgressStorage();
+audio.setMuted(storage.data.options.muted);
 
 let solenoids = [];
 let activeSolenoid = null;
@@ -51,7 +54,7 @@ let perfectHits = 0;
 let goodHits = 0;
 let totalAttempts = 0;
 let lastStageStats = null;
-const clearedLevels = new Set();
+const clearedLevels = storage.getClearedSet();
 let campaignScore = 0;
 let campaignPerfects = 0;
 let campaignTime = 0;
@@ -128,7 +131,7 @@ function initStage(levelIndex) {
   totalAttempts = 0;
 }
 
-function buildStageStats() {
+function buildStageStats(extra = {}) {
   const cfg = activeLevelConfig || getLevelConfig(gameState.levelIndex);
   const pinsLocked = activeRhythm ? activeRhythm.sequence.filter((s) => s.hit).length : 0;
   const totalPins = activeRhythm ? activeRhythm.sequence.length : cfg.sequenceLength;
@@ -149,6 +152,8 @@ function buildStageStats() {
     campaignPerfects,
     campaignTime,
     levelsCleared: clearedLevels.size,
+    isNewBestScore: Boolean(extra.isNewBestScore),
+    isNewBestAcc: Boolean(extra.isNewBestAcc),
   };
 }
 
@@ -167,11 +172,17 @@ gameState.onChange((next, _prev, meta) => {
     initStage(typeof meta.levelIndex === 'number' ? meta.levelIndex : gameState.levelIndex);
   } else if (next === GAME_STATES.LEVEL_COMPLETE) {
     clearedLevels.add(gameState.levelIndex);
-    campaignScore += activeRhythm ? activeRhythm.score : 0;
+    const stageScore = activeRhythm ? activeRhythm.score : 0;
+    const accuracy = totalAttempts > 0 ? Math.round(((perfectHits + goodHits) / totalAttempts) * 100) : 0;
+    const saved = storage.recordLevelClear(gameState.levelIndex, stageScore, accuracy);
+    campaignScore += stageScore;
     campaignPerfects += perfectHits;
     campaignTime += stageTime;
-    lastStageStats = buildStageStats();
-  } else if (next === GAME_STATES.GAME_OVER || next === GAME_STATES.VICTORY) {
+    lastStageStats = buildStageStats(saved);
+  } else if (next === GAME_STATES.VICTORY) {
+    const isNewHigh = storage.recordCampaignScore(campaignScore);
+    lastStageStats = buildStageStats({ isNewBestScore: isNewHigh });
+  } else if (next === GAME_STATES.GAME_OVER) {
     lastStageStats = buildStageStats();
   }
 });
@@ -184,9 +195,39 @@ function handleStateInput() {
     audio.unlock();
   }
 
-  if (!gameState.is(GAME_STATES.PLAYING) && input.mouse.justPressed && screenUI.hitMuteToggle(input.mouse.x, input.mouse.y)) {
-    audio.setMuted(!audio.muted);
+  if (input.wasKeyPressed('KeyB')) {
+    const on = storage.toggleBeatAssist();
+    if (gameState.is(GAME_STATES.PLAYING)) {
+      feedbackText = on ? 'BEAT ASSIST ON' : 'BEAT ASSIST OFF';
+      feedbackTimer = 0.7;
+    }
     return;
+  }
+  if (input.wasKeyPressed('KeyC')) {
+    const on = storage.toggleColorblindMode();
+    if (gameState.is(GAME_STATES.PLAYING)) {
+      feedbackText = on ? 'CB GLYPHS ON' : 'CB GLYPHS OFF';
+      feedbackTimer = 0.7;
+    }
+    return;
+  }
+
+  if (!gameState.is(GAME_STATES.PLAYING) && input.mouse.justPressed) {
+    if (screenUI.hitMuteToggle(input.mouse.x, input.mouse.y)) {
+      const nextMute = !audio.muted;
+      audio.setMuted(nextMute);
+      storage.setMuted(nextMute);
+      return;
+    }
+    const opt = screenUI.hitOptionToggle(input.mouse.x, input.mouse.y);
+    if (opt === 'beatAssist') {
+      storage.toggleBeatAssist();
+      return;
+    }
+    if (opt === 'colorblindMode') {
+      storage.toggleColorblindMode();
+      return;
+    }
   }
 
   if (gameState.is(GAME_STATES.PLAYING)) {
@@ -202,7 +243,9 @@ function handleStateInput() {
     if (input.mouse.justPressed) {
       const action = screenUI.hitPlayingControls(input.mouse.x, input.mouse.y);
       if (action === 'mute') {
-        audio.setMuted(!audio.muted);
+        const nextMute = !audio.muted;
+        audio.setMuted(nextMute);
+        storage.setMuted(nextMute);
         return;
       }
       if (action === 'restart') {
@@ -219,7 +262,7 @@ function handleStateInput() {
   }
 
   if (gameState.is(GAME_STATES.MENU)) {
-    const cmd = screenUI.handleMenuInput(input, audio, particles);
+    const cmd = screenUI.handleMenuInput(input, audio, particles, storage);
     if (cmd && cmd.action === 'start') {
       if (cmd.levelIndex === 0) resetCampaignStats();
       gameState.transition(GAME_STATES.PLAYING, { levelIndex: cmd.levelIndex });
@@ -404,10 +447,14 @@ function render() {
   environment.render(ctx, camOffset);
 
   if (gameState.is(GAME_STATES.PLAYING) && activeSolenoid && activeRhythm) {
+    const opts = storage.data.options;
     for (const s of solenoids) {
-      s.render(ctx);
+      s.render(ctx, { colorblindMode: opts.colorblindMode });
     }
-    activeRhythm.render(ctx, activeSolenoid);
+    activeRhythm.render(ctx, activeSolenoid, {
+      beatAssist: opts.beatAssist,
+      colorblindMode: opts.colorblindMode,
+    });
     for (const cw of counterweights) {
       cw.render(ctx);
     }
@@ -437,13 +484,13 @@ function render() {
   ctx.restore();
 
   if (gameState.is(GAME_STATES.MENU)) {
-    screenUI.renderMenu(ctx, clearedLevels, audio.muted);
+    screenUI.renderMenu(ctx, clearedLevels, audio.muted, storage, storage.data.options);
     particles.render(ctx);
     return;
   }
 
   const stats = lastStageStats || buildStageStats();
-  screenUI.renderModal(ctx, gameState.current, stats, gameState.totalLevels, audio.muted);
+  screenUI.renderModal(ctx, gameState.current, stats, gameState.totalLevels, audio.muted, storage.data.options);
 }
 
 function loop(now) {
