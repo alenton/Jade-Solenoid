@@ -62,6 +62,39 @@ export const LEVELS = [
     ],
     shadowEnabled: true,
   },
+  {
+    id: 5,
+    name: 'Hall of Shifting Weights',
+    subtitle: 'Dynamic Hazards & Polarity',
+    solenoids: [{ x: 640, y: 280, nodeCount: 4 }],
+    sequenceLength: 5,
+    beatInterval: 0.62,
+    timingWindowMs: 160,
+    allowPolarity: true,
+    allowHold: true,
+    counterweights: [
+      { x: 300, y: 470, stressRate: 0.026, vx: 95, vy: 0 },
+      { x: 980, y: 200, stressRate: 0.026, vx: -95, vy: 0 },
+    ],
+    shadowEnabled: true,
+  },
+  {
+    id: 6,
+    name: 'Observatory of Magnetic Flux',
+    subtitle: 'Overdrive',
+    solenoids: [{ x: 640, y: 280, nodeCount: 5 }],
+    sequenceLength: 6,
+    beatInterval: 0.54,
+    timingWindowMs: 145,
+    allowPolarity: true,
+    allowHold: true,
+    counterweights: [
+      { x: 260, y: 470, stressRate: 0.03, vx: 110, vy: 35 },
+      { x: 640, y: 510, stressRate: 0.03, vx: -90, vy: 0 },
+      { x: 1020, y: 200, stressRate: 0.03, vx: -110, vy: -35 },
+    ],
+    shadowEnabled: true,
+  },
 ];
 
 export function getLevelConfig(index) {
