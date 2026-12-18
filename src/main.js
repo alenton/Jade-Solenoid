@@ -9,6 +9,7 @@ import { SolenoidTelemetry } from './telemetry.js';
 import { ParticleSystem } from './particles.js';
 import { StoneCounterweight } from './counterweight.js';
 import { TrailingShadow } from './shadow.js';
+import { getLevelConfig } from './levels.js';
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
@@ -39,48 +40,33 @@ let feedbackText = '';
 let feedbackTimer = 0;
 
 function initStage(levelIndex) {
-  const nodeCount = Math.min(6, 2 + Math.floor(levelIndex * 0.7));
-  const seqLength = 3 + levelIndex;
-  const timingMs = Math.max(130, 250 - levelIndex * 20);
-  const beatInterval = Math.max(0.45, 0.85 - levelIndex * 0.06);
+  const cfg = getLevelConfig(levelIndex);
+  const solCfg = cfg.solenoids[0];
 
   player.reset(LOGICAL_WIDTH / 2, 500);
   activeSolenoid = new JadeSolenoid({
     id: 0,
-    x: LOGICAL_WIDTH / 2,
-    y: 280,
-    nodeCount,
+    x: solCfg.x,
+    y: solCfg.y,
+    nodeCount: solCfg.nodeCount,
   });
   activeRhythm = new RhythmEngine({
-    nodeCount,
-    sequenceLength: seqLength,
-    beatInterval,
-    timingWindowMs: timingMs,
+    nodeCount: solCfg.nodeCount,
+    sequenceLength: cfg.sequenceLength,
+    beatInterval: cfg.beatInterval,
+    timingWindowMs: cfg.timingWindowMs,
+    allowPolarity: cfg.allowPolarity,
+    allowHold: cfg.allowHold,
   });
 
-  counterweights = [];
-  if (levelIndex >= 1) {
-    const cwCount = Math.min(3, levelIndex);
-    for (let i = 0; i < cwCount; i++) {
-      const moving = levelIndex >= 4;
-      counterweights.push(
-        new StoneCounterweight({
-          x: 280 + i * 340,
-          y: i % 2 === 0 ? 480 : 210,
-          stressRate: 0.015 + levelIndex * 0.004,
-          vx: moving ? (i % 2 === 0 ? 85 : -85) : 0,
-          vy: moving ? 40 : 0,
-        })
-      );
-    }
-  }
+  counterweights = cfg.counterweights.map((cw) => new StoneCounterweight(cw));
   activeRhythm.onMiss = () => {
     for (const cw of counterweights) {
       cw.addStress(0.14, audio);
     }
   };
 
-  shadowEnabled = levelIndex >= 3;
+  shadowEnabled = cfg.shadowEnabled;
   shadowAwakened = false;
   stageTime = 0;
   trailingShadow = shadowEnabled ? new TrailingShadow(3.0) : null;
