@@ -10,6 +10,7 @@ import { ParticleSystem } from './particles.js';
 import { StoneCounterweight } from './counterweight.js';
 import { TrailingShadow } from './shadow.js';
 import { getLevelConfig } from './levels.js';
+import { HUD } from './hud.js';
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
@@ -28,6 +29,7 @@ const player = new Player(LOGICAL_WIDTH / 2, LOGICAL_HEIGHT / 2);
 const audio = new AudioEngine();
 const telemetry = new SolenoidTelemetry();
 const particles = new ParticleSystem(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+const hud = new HUD(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
 let solenoids = [];
 let activeSolenoid = null;
@@ -179,6 +181,7 @@ function update(dt) {
     }
     activeRhythm.update(dt, activeSolenoid, audio);
     telemetry.update(dt, activeSolenoid);
+    hud.update(dt);
 
     if (trailingShadow) {
       trailingShadow.update(dt, stageTime, player);
@@ -275,63 +278,20 @@ function render() {
     }
     player.render(ctx);
     particles.render(ctx);
-    telemetry.render(ctx, activeSolenoid, 24, 24);
-
-    // Compact score & combo multiplier readout
-    const panelW = 200;
-    const panelX = LOGICAL_WIDTH - panelW - 24;
-    const panelY = 24;
-    ctx.save();
-    ctx.fillStyle = 'rgba(6, 18, 14, 0.82)';
-    ctx.strokeStyle = activeRhythm.perfectStreak >= 2 ? '#7effd4' : 'rgba(200, 159, 84, 0.55)';
-    ctx.lineWidth = 1.5;
-    ctx.fillRect(panelX, panelY, panelW, 82);
-    ctx.strokeRect(panelX, panelY, panelW, 82);
-
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#c89f54';
-    ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`SCORE`, panelX + 10, panelY + 8);
-    ctx.fillStyle = '#e8f5ef';
-    ctx.font = '700 18px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(String(activeRhythm.score), panelX + 10, panelY + 24);
-
-    ctx.textAlign = 'right';
-    ctx.fillStyle = activeRhythm.combo > 0 ? '#3ee6a8' : 'rgba(232, 245, 239, 0.55)';
-    ctx.font = '700 15px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`${activeRhythm.getMultiplier().toFixed(1)}x`, panelX + panelW - 10, panelY + 25);
-
-    ctx.textAlign = 'left';
-    ctx.fillStyle = 'rgba(232, 245, 239, 0.72)';
-    ctx.font = '500 10px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(
-      `COMBO ${activeRhythm.combo}  |  ±${activeLevelConfig ? activeLevelConfig.timingWindowMs : 250}ms`,
-      panelX + 10,
-      panelY + 52
-    );
-    if (activeRhythm.perfectStreak >= 2) {
-      ctx.fillStyle = '#7effd4';
-      ctx.fillText(`PERFECT CHAIN: ${activeRhythm.perfectStreak}`, panelX + 10, panelY + 66);
-    }
-    ctx.restore();
-
-    if (feedbackTimer > 0 && feedbackText) {
-      ctx.save();
-      ctx.fillStyle = feedbackText === 'MISS' || feedbackText === 'SEQUENCE RESET' ? '#ff8a8a' : '#7effd4';
-      ctx.font = '700 22px "Segoe UI", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(feedbackText, LOGICAL_WIDTH / 2, 165);
-      ctx.restore();
-    }
-    if (reliefTimer > 0 && reliefText) {
-      ctx.save();
-      ctx.fillStyle = '#ffd584';
-      ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(reliefText, LOGICAL_WIDTH / 2, 190);
-      ctx.restore();
-    }
+    hud.render(ctx, {
+      levelIndex: gameState.levelIndex,
+      totalLevels: gameState.totalLevels,
+      levelConfig: activeLevelConfig,
+      solenoid: activeSolenoid,
+      rhythm: activeRhythm,
+      telemetry,
+      counterweights,
+      trailingShadow,
+      feedbackText,
+      feedbackTimer,
+      reliefText,
+      reliefTimer,
+    });
     ctx.restore();
     return;
   }
