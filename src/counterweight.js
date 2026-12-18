@@ -41,6 +41,16 @@ export class StoneCounterweight {
     this.stress = Math.max(0, this.stress - amount);
   }
 
+  checkPlayerCollision(player) {
+    if (!player) return false;
+    const halfW = this.width / 2;
+    const halfH = this.height / 2;
+    const closestX = Math.max(this.x - halfW, Math.min(player.x, this.x + halfW));
+    const closestY = Math.max(this.y - halfH, Math.min(player.y, this.y + halfH));
+    const dist = Math.hypot(player.x - closestX, player.y - closestY);
+    return dist < player.radius * 0.85;
+  }
+
   update(dt) {
     if (this.shattered) return;
 
@@ -90,6 +100,16 @@ export class StoneCounterweight {
     const cy = this.y;
     const left = cx - this.width / 2;
     const top = cy - this.height / 2;
+
+    // Drop/slam telegraph ring when near critical stress
+    if (this.stress > 0.75 && !this.shattered) {
+      const pulse = 0.5 + 0.5 * Math.sin(performance.now() * 0.015);
+      ctx.strokeStyle = `rgba(232, 93, 93, ${0.35 + pulse * 0.45})`;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, Math.max(this.width, this.height) * 0.72 + pulse * 6, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Ground shadow
     ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';

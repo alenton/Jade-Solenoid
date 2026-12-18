@@ -7,6 +7,7 @@ import { JadeSolenoid } from './solenoid.js';
 import { RhythmEngine } from './rhythm.js';
 import { SolenoidTelemetry } from './telemetry.js';
 import { ParticleSystem } from './particles.js';
+import { StoneCounterweight } from './counterweight.js';
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
@@ -28,6 +29,7 @@ const particles = new ParticleSystem(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
 let activeSolenoid = null;
 let activeRhythm = null;
+let counterweights = [];
 let feedbackText = '';
 let feedbackTimer = 0;
 
@@ -50,6 +52,28 @@ function initStage(levelIndex) {
     beatInterval,
     timingWindowMs: timingMs,
   });
+
+  counterweights = [];
+  if (levelIndex >= 1) {
+    const cwCount = Math.min(3, levelIndex);
+    for (let i = 0; i < cwCount; i++) {
+      const moving = levelIndex >= 4;
+      counterweights.push(
+        new StoneCounterweight({
+          x: 280 + i * 340,
+          y: i % 2 === 0 ? 480 : 210,
+          stressRate: 0.015 + levelIndex * 0.004,
+          vx: moving ? (i % 2 === 0 ? 85 : -85) : 0,
+          vy: moving ? 40 : 0,
+        })
+      );
+    }
+  }
+  activeRhythm.onMiss = () => {
+    for (const cw of counterweights) {
+      cw.addStress(0.14, audio);
+    }
+  };
   feedbackText = '';
   feedbackTimer = 0;
 }
@@ -107,6 +131,14 @@ function update(dt) {
     activeSolenoid.update(dt);
     activeRhythm.update(dt, activeSolenoid, audio);
     telemetry.update(dt, activeSolenoid);
+
+    for (const cw of counterweights) {
+      cw.update(dt);
+      if (cw.shattered || cw.checkPlayerCollision(player)) {
+        gameState.transition(GAME_STATES.GAME_OVER);
+        return;
+      }
+    }
 
     if (feedbackTimer > 0) feedbackTimer = Math.max(0, feedbackTimer - dt);
 
@@ -167,6 +199,9 @@ function render() {
   if (gameState.is(GAME_STATES.PLAYING) && activeSolenoid && activeRhythm) {
     activeSolenoid.render(ctx);
     activeRhythm.render(ctx, activeSolenoid);
+    for (const cw of counterweights) {
+      cw.render(ctx);
+    }
     player.render(ctx);
     particles.render(ctx);
     telemetry.render(ctx, activeSolenoid, 24, 24);
