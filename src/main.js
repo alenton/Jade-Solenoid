@@ -29,6 +29,7 @@ const audio = new AudioEngine();
 const telemetry = new SolenoidTelemetry();
 const particles = new ParticleSystem(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 
+let solenoids = [];
 let activeSolenoid = null;
 let activeRhythm = null;
 let counterweights = [];
@@ -41,17 +42,20 @@ let feedbackTimer = 0;
 
 function initStage(levelIndex) {
   const cfg = getLevelConfig(levelIndex);
-  const solCfg = cfg.solenoids[0];
 
   player.reset(LOGICAL_WIDTH / 2, 500);
-  activeSolenoid = new JadeSolenoid({
-    id: 0,
-    x: solCfg.x,
-    y: solCfg.y,
-    nodeCount: solCfg.nodeCount,
-  });
+  solenoids = cfg.solenoids.map(
+    (s, idx) =>
+      new JadeSolenoid({
+        id: idx,
+        x: s.x,
+        y: s.y,
+        nodeCount: s.nodeCount,
+      })
+  );
+  activeSolenoid = solenoids[0];
   activeRhythm = new RhythmEngine({
-    nodeCount: solCfg.nodeCount,
+    nodeCount: activeSolenoid.nodeCount,
     sequenceLength: cfg.sequenceLength,
     beatInterval: cfg.beatInterval,
     timingWindowMs: cfg.timingWindowMs,
@@ -125,7 +129,24 @@ function update(dt) {
     }
     stageTime += dt;
     player.update(dt, input);
-    activeSolenoid.update(dt);
+
+    // Select nearest solenoid when multiple assemblies exist
+    if (solenoids.length > 1) {
+      let nearest = solenoids[0];
+      let bestDist = Infinity;
+      for (const s of solenoids) {
+        const d = Math.hypot(player.x - s.x, player.y - s.y);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = s;
+        }
+      }
+      activeSolenoid = nearest;
+    }
+
+    for (const s of solenoids) {
+      s.update(dt);
+    }
     activeRhythm.update(dt, activeSolenoid, audio);
     telemetry.update(dt, activeSolenoid);
 
@@ -206,7 +227,9 @@ function render() {
   environment.render(ctx, camOffset);
 
   if (gameState.is(GAME_STATES.PLAYING) && activeSolenoid && activeRhythm) {
-    activeSolenoid.render(ctx);
+    for (const s of solenoids) {
+      s.render(ctx);
+    }
     activeRhythm.render(ctx, activeSolenoid);
     for (const cw of counterweights) {
       cw.render(ctx);
