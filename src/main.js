@@ -8,6 +8,7 @@ import { RhythmEngine } from './rhythm.js';
 import { SolenoidTelemetry } from './telemetry.js';
 import { ParticleSystem } from './particles.js';
 import { StoneCounterweight } from './counterweight.js';
+import { TrailingShadow } from './shadow.js';
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
@@ -30,6 +31,10 @@ const particles = new ParticleSystem(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 let activeSolenoid = null;
 let activeRhythm = null;
 let counterweights = [];
+let trailingShadow = null;
+let shadowEnabled = false;
+let shadowAwakened = false;
+let stageTime = 0;
 let feedbackText = '';
 let feedbackTimer = 0;
 
@@ -74,6 +79,11 @@ function initStage(levelIndex) {
       cw.addStress(0.14, audio);
     }
   };
+
+  shadowEnabled = levelIndex >= 3;
+  shadowAwakened = false;
+  stageTime = 0;
+  trailingShadow = shadowEnabled ? new TrailingShadow(3.0) : null;
   feedbackText = '';
   feedbackTimer = 0;
 }
@@ -127,10 +137,23 @@ function update(dt) {
       input.endFrame();
       return;
     }
+    stageTime += dt;
     player.update(dt, input);
     activeSolenoid.update(dt);
     activeRhythm.update(dt, activeSolenoid, audio);
     telemetry.update(dt, activeSolenoid);
+
+    if (trailingShadow) {
+      trailingShadow.update(dt, stageTime, player);
+      if (trailingShadow.active && !shadowAwakened) {
+        shadowAwakened = true;
+        audio.playShadowHum();
+      }
+      if (trailingShadow.checkPlayerCollision(player)) {
+        gameState.transition(GAME_STATES.GAME_OVER);
+        return;
+      }
+    }
 
     for (const cw of counterweights) {
       cw.update(dt);
@@ -201,6 +224,9 @@ function render() {
     activeRhythm.render(ctx, activeSolenoid);
     for (const cw of counterweights) {
       cw.render(ctx);
+    }
+    if (trailingShadow) {
+      trailingShadow.render(ctx, LOGICAL_WIDTH / 2, 500);
     }
     player.render(ctx);
     particles.render(ctx);

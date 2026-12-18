@@ -69,8 +69,27 @@ export class TrailingShadow {
     return dist < this.radius + player.radius * 0.8;
   }
 
-  render(ctx) {
-    if (!this.active) return;
+  render(ctx, spawnX = 640, spawnY = 500) {
+    if (!this.active) {
+      const remaining = Math.max(0, this.delaySeconds - this.elapsed);
+      if (remaining > 0 && this.elapsed > 0) {
+        const progress = Math.min(1, this.elapsed / this.delaySeconds);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(168, 85, 247, 0.55)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(spawnX, spawnY, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
+        ctx.stroke();
+
+        ctx.fillStyle = '#e879f9';
+        ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`${remaining.toFixed(1)}s`, spawnX, spawnY - 30);
+        ctx.restore();
+      }
+      return;
+    }
 
     // Ink-smoke trail
     for (const pt of this.trail) {
