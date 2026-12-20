@@ -17,6 +17,7 @@ import { ProgressStorage } from './storage.js';
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
 const MAX_DT = 0.05;
+const PLAYER_SPAWN = Object.freeze({ x: LOGICAL_WIDTH / 2, y: 425 });
 
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
@@ -42,7 +43,6 @@ let activeRhythm = null;
 let activeLevelConfig = null;
 let counterweights = [];
 let trailingShadow = null;
-let shadowEnabled = false;
 let shadowAwakened = false;
 let stageTime = 0;
 let feedbackText = '';
@@ -63,7 +63,7 @@ function initStage(levelIndex) {
   const cfg = getLevelConfig(levelIndex);
   activeLevelConfig = cfg;
 
-  player.reset(LOGICAL_WIDTH / 2, 500);
+  player.reset(PLAYER_SPAWN.x, PLAYER_SPAWN.y);
   solenoids = cfg.solenoids.map(
     (s, idx) =>
       new JadeSolenoid({
@@ -117,10 +117,9 @@ function initStage(levelIndex) {
   particles.hitStopTimer = 0;
   particles.shakeTime = 0;
   particles.shakeIntensity = 0;
-  shadowEnabled = cfg.shadowEnabled;
   shadowAwakened = false;
   stageTime = 0;
-  trailingShadow = shadowEnabled ? new TrailingShadow(3.0) : null;
+  trailingShadow = cfg.shadowEnabled ? new TrailingShadow(3.0) : null;
   feedbackText = '';
   feedbackTimer = 0;
   reliefText = '';
@@ -187,7 +186,6 @@ gameState.onChange((next, _prev, meta) => {
   }
 });
 
-let elapsed = 0;
 let lastTime = performance.now();
 
 function handleStateInput() {
@@ -291,7 +289,6 @@ function handleStateInput() {
 }
 
 function update(dt) {
-  elapsed += dt;
   gameState.update(dt);
   environment.update(dt);
   screenUI.update(dt, input, gameState.current);
@@ -459,7 +456,7 @@ function render() {
       cw.render(ctx);
     }
     if (trailingShadow) {
-      trailingShadow.render(ctx, LOGICAL_WIDTH / 2, 500);
+      trailingShadow.render(ctx, PLAYER_SPAWN.x, PLAYER_SPAWN.y);
     }
     player.render(ctx);
     particles.render(ctx);

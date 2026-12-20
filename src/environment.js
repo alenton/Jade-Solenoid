@@ -16,6 +16,49 @@ export class EnvironmentRenderer {
       { x: 1080, y: 520, angle: 2.6, speed: 18, color: '#f2c166', size: 10 },
       { x: 1020, y: 180, angle: 3.9, speed: 20, color: '#f4f7f5', size: 11 },
     ];
+
+    // Cached static gradients (eliminates per-frame allocations at 60 FPS)
+    this._gradCtx = null;
+    this._waterGrad = null;
+    this._tileGrad = null;
+    this._vignetteGrad = null;
+  }
+
+  _ensureGradients(ctx) {
+    if (this._gradCtx === ctx && this._waterGrad) return;
+    this._gradCtx = ctx;
+
+    const water = ctx.createRadialGradient(
+      this.width * 0.5,
+      this.height * 0.45,
+      80,
+      this.width * 0.5,
+      this.height * 0.5,
+      this.width * 0.75
+    );
+    water.addColorStop(0, '#0d2b24');
+    water.addColorStop(0.6, '#081b16');
+    water.addColorStop(1, '#040d0a');
+    this._waterGrad = water;
+
+    const padY = 92;
+    const h = this.height - padY * 2;
+    const tile = ctx.createLinearGradient(0, padY, 0, padY + h);
+    tile.addColorStop(0, '#133027');
+    tile.addColorStop(1, '#0c211b');
+    this._tileGrad = tile;
+
+    const vig = ctx.createRadialGradient(
+      this.width / 2,
+      this.height / 2,
+      this.height * 0.35,
+      this.width / 2,
+      this.height / 2,
+      this.width * 0.72
+    );
+    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    vig.addColorStop(1, 'rgba(2, 8, 6, 0.55)');
+    this._vignetteGrad = vig;
   }
 
   update(dt) {
@@ -31,6 +74,7 @@ export class EnvironmentRenderer {
   }
 
   render(ctx, cameraOffset = { x: 0, y: 0 }) {
+    this._ensureGradients(ctx);
     this._drawWaterBackdrop(ctx, cameraOffset);
     this._drawKoiAndRipples(ctx, cameraOffset);
     this._drawTerracePlatform(ctx);
@@ -39,19 +83,13 @@ export class EnvironmentRenderer {
   }
 
   _drawWaterBackdrop(ctx, offset) {
-    const grad = ctx.createRadialGradient(
-      this.width * 0.5 + offset.x * 0.15,
-      this.height * 0.45 + offset.y * 0.15,
-      80,
-      this.width * 0.5,
-      this.height * 0.5,
-      this.width * 0.75
-    );
-    grad.addColorStop(0, '#0d2b24');
-    grad.addColorStop(0.6, '#081b16');
-    grad.addColorStop(1, '#040d0a');
-    ctx.fillStyle = grad;
+    ctx.fillStyle = '#040d0a';
     ctx.fillRect(0, 0, this.width, this.height);
+    ctx.save();
+    ctx.translate(offset.x * 0.15, offset.y * 0.15);
+    ctx.fillStyle = this._waterGrad;
+    ctx.fillRect(-40, -40, this.width + 80, this.height + 80);
+    ctx.restore();
   }
 
   _drawKoiAndRipples(ctx, offset) {
@@ -71,7 +109,6 @@ export class EnvironmentRenderer {
     }
 
     // Subtle water ripples
-    ctx.strokeStyle = 'rgba(110, 231, 195, 0.08)';
     ctx.lineWidth = 1;
     for (let i = 0; i < 4; i++) {
       const r = ((this.time * 18 + i * 45) % 160) + 12;
@@ -94,11 +131,8 @@ export class EnvironmentRenderer {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.fillRect(padX + 8, padY + 10, w, h);
 
-    // Terrace base
-    const tileGrad = ctx.createLinearGradient(padX, padY, padX, padY + h);
-    tileGrad.addColorStop(0, '#133027');
-    tileGrad.addColorStop(1, '#0c211b');
-    ctx.fillStyle = tileGrad;
+    // Terrace base (cached gradient)
+    ctx.fillStyle = this._tileGrad;
     ctx.fillRect(padX, padY, w, h);
 
     // Procedural carved stone tiles
@@ -163,17 +197,7 @@ export class EnvironmentRenderer {
   }
 
   _drawParallaxVignette(ctx) {
-    const vig = ctx.createRadialGradient(
-      this.width / 2,
-      this.height / 2,
-      this.height * 0.35,
-      this.width / 2,
-      this.height / 2,
-      this.width * 0.72
-    );
-    vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    vig.addColorStop(1, 'rgba(2, 8, 6, 0.55)');
-    ctx.fillStyle = vig;
+    ctx.fillStyle = this._vignetteGrad;
     ctx.fillRect(0, 0, this.width, this.height);
   }
 }

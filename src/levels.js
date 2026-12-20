@@ -120,7 +120,7 @@ export const LEVELS = [
     allowHold: true,
     counterweights: [
       { x: 260, y: 470, stressRate: 0.03, vx: 110, vy: 35 },
-      { x: 640, y: 510, stressRate: 0.03, vx: -90, vy: 0 },
+      { x: 640, y: 535, stressRate: 0.03, vx: -90, vy: 0 },
       { x: 1020, y: 200, stressRate: 0.03, vx: -110, vy: -35 },
     ],
     shadowEnabled: true,
@@ -142,7 +142,7 @@ export const LEVELS = [
     allowHold: true,
     counterweights: [
       { x: 260, y: 460, stressRate: 0.035, vx: 130, vy: 55 },
-      { x: 640, y: 520, stressRate: 0.035, vx: -120, vy: 40 },
+      { x: 640, y: 535, stressRate: 0.035, vx: -120, vy: 40 },
       { x: 1020, y: 200, stressRate: 0.035, vx: -130, vy: -55 },
     ],
     shadowEnabled: true,

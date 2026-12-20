@@ -85,6 +85,8 @@ export class JadeSolenoid {
     this.coilTemp = 0; // 0..1 thermal saturation
     this.overheated = false;
     this.nodes = [];
+    this._gradCtx = null;
+    this._tabletGrad = null;
     this._buildNodes();
   }
 
@@ -165,10 +167,14 @@ export class JadeSolenoid {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.fillRect(left + 6, top + 8, tabletW, tabletH);
 
-    const tabletGrad = ctx.createLinearGradient(left, top, left, top + tabletH);
-    tabletGrad.addColorStop(0, '#144234');
-    tabletGrad.addColorStop(1, '#0b261e');
-    ctx.fillStyle = tabletGrad;
+    if (this._gradCtx !== ctx || !this._tabletGrad) {
+      this._gradCtx = ctx;
+      const grad = ctx.createLinearGradient(left, top, left, top + tabletH);
+      grad.addColorStop(0, '#144234');
+      grad.addColorStop(1, '#0b261e');
+      this._tabletGrad = grad;
+    }
+    ctx.fillStyle = this._tabletGrad;
     ctx.strokeStyle = this.overheated ? '#e85d5d' : '#c89f54';
     ctx.lineWidth = 2.5;
     ctx.fillRect(left, top, tabletW, tabletH);

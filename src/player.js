@@ -44,7 +44,11 @@ export class Player {
       this.vx += (targetVx - this.vx) * Math.min(1, accel * dt);
       this.vy += (targetVy - this.vy) * Math.min(1, accel * dt);
 
-      if ((move.dx !== 0 || move.dy !== 0) && input.wasKeyPressed('ShiftLeft') && this.dashCooldown === 0) {
+      if (
+        (move.dx !== 0 || move.dy !== 0) &&
+        (input.wasKeyPressed('ShiftLeft') || input.wasKeyPressed('ShiftRight')) &&
+        this.dashCooldown === 0
+      ) {
         this.dashDir = { x: move.dx, y: move.dy };
         this.dashTimer = 0.14;
         this.dashCooldown = 0.55;
