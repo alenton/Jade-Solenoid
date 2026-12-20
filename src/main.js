@@ -55,6 +55,9 @@ let goodHits = 0;
 let totalAttempts = 0;
 let lastStageStats = null;
 const clearedLevels = storage.getClearedSet();
+const seenTutorials = new Set();
+let tutorialOpen = false;
+let tutorialIsResume = false;
 let campaignScore = 0;
 let campaignPerfects = 0;
 let campaignTime = 0;
@@ -128,6 +131,16 @@ function initStage(levelIndex) {
   perfectHits = 0;
   goodHits = 0;
   totalAttempts = 0;
+
+  // Show each level's tutorial automatically the first time it is entered
+  if (!seenTutorials.has(levelIndex)) {
+    seenTutorials.add(levelIndex);
+    tutorialOpen = true;
+    tutorialIsResume = false;
+  } else {
+    tutorialOpen = false;
+    tutorialIsResume = false;
+  }
 }
 
 function buildStageStats(extra = {}) {
@@ -229,11 +242,22 @@ function handleStateInput() {
   }
 
   if (gameState.is(GAME_STATES.PLAYING)) {
+    if (input.wasKeyPressed('KeyH')) {
+      tutorialOpen = !tutorialOpen;
+      tutorialIsResume = tutorialOpen;
+      return;
+    }
     if (input.wasKeyPressed('KeyR')) {
+      tutorialOpen = false;
       triggerInstantRestart();
       return;
     }
     if (input.wasKeyPressed('KeyM') || input.wasKeyPressed('Escape')) {
+      if (tutorialOpen && input.wasKeyPressed('Escape')) {
+        tutorialOpen = false;
+        return;
+      }
+      tutorialOpen = false;
       screenUI.selectedLevel = gameState.levelIndex;
       gameState.transition(GAME_STATES.MENU, { levelIndex: gameState.levelIndex });
       return;
@@ -247,12 +271,19 @@ function handleStateInput() {
         return;
       }
       if (action === 'restart') {
+        tutorialOpen = false;
         triggerInstantRestart();
         return;
       }
       if (action === 'menu') {
+        tutorialOpen = false;
         screenUI.selectedLevel = gameState.levelIndex;
         gameState.transition(GAME_STATES.MENU, { levelIndex: gameState.levelIndex });
+        return;
+      }
+      if (action === 'help') {
+        tutorialOpen = !tutorialOpen;
+        tutorialIsResume = tutorialOpen;
         return;
       }
     }
@@ -301,6 +332,35 @@ function update(dt) {
   }
 
   if (gameState.is(GAME_STATES.PLAYING) && activeSolenoid && activeRhythm) {
+    // Pause stage simulation while the level tutorial overlay is open
+    if (tutorialOpen) {
+      if (
+        input.wasKeyPressed('Space') ||
+        input.wasKeyPressed('Enter') ||
+        input.wasKeyPressed('KeyH') ||
+        input.wasKeyPressed('Escape') ||
+        (input.mouse.justPressed && screenUI.hitTutorialClose(input.mouse.x, input.mouse.y))
+      ) {
+        audio.unlock();
+        tutorialOpen = false;
+        input.endFrame();
+        return;
+      }
+      if (input.wasKeyPressed('KeyB')) storage.toggleBeatAssist();
+      if (input.wasKeyPressed('KeyC')) storage.toggleColorblindMode();
+      if (input.wasKeyPressed('KeyR')) {
+        audio.unlock();
+        tutorialOpen = false;
+        triggerInstantRestart();
+      } else if (input.wasKeyPressed('KeyM')) {
+        tutorialOpen = false;
+        screenUI.selectedLevel = gameState.levelIndex;
+        gameState.transition(GAME_STATES.MENU, { levelIndex: gameState.levelIndex });
+      }
+      input.endFrame();
+      return;
+    }
+
     // Allow zero-latency R restart even during hit-stop
     if (input.wasKeyPressed('KeyR')) {
       audio.unlock();
@@ -475,6 +535,9 @@ function render() {
       reliefTimer,
     });
     screenUI.renderPlayingControls(ctx, audio.muted);
+    if (tutorialOpen && activeLevelConfig) {
+      screenUI.renderTutorialOverlay(ctx, activeLevelConfig, gameState.totalLevels, tutorialIsResume);
+    }
     ctx.restore();
     return;
   }

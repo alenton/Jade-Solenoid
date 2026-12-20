@@ -16,6 +16,15 @@ export const LEVELS = [
     allowHold: false,
     counterweights: [],
     shadowEnabled: false,
+    tutorial: {
+      goal: 'Lock all 3 rhythmic pin-locks on the 2-node jade solenoid.',
+      steps: [
+        'Watch the contracting gold ring converge on node 1 or 2.',
+        'Press key 1 or 2 (or click the node) right as the ring meets the socket.',
+        'Hit all 3 beats in a row to clear the stage and unlock Level 2.',
+      ],
+      tip: 'No hazards here! Press B for a scrolling Beat Assist bar or C for colorblind glyph shapes.',
+    },
   },
   {
     id: 2,
@@ -36,6 +45,15 @@ export const LEVELS = [
       { x: 300, y: 470, stressRate: 0.018, vx: 0, vy: 0 },
     ],
     shadowEnabled: false,
+    tutorial: {
+      goal: 'Clear a 4-beat sequence across 3 nodes before the stone counterweight cracks to 100%.',
+      steps: [
+        'Press keys 1–3 (or click nodes) as each beat ring closes in.',
+        'Avoid missing beats: each miss spikes counterweight stress by +10%.',
+        'Chain Perfect hits to actively relieve stress and repair fracture pressure.',
+      ],
+      tip: 'Watch the bottom-left crack gauge and stay clear of the stone block.',
+    },
   },
   {
     id: 3,
@@ -60,6 +78,15 @@ export const LEVELS = [
       { x: 1000, y: 480, stressRate: 0.022, vx: 0, vy: 0 },
     ],
     shadowEnabled: false,
+    tutorial: {
+      goal: 'Master dual 3-node solenoids while protecting 2 static counterweights.',
+      steps: [
+        'Move across the terrace with WASD or Arrow keys to couple to either jade tablet.',
+        'Whichever tablet is closest becomes your active solenoid (shows the beat rings).',
+        'Hit all 4 beats cleanly with keys 1–3 or mouse clicks to lock the stage.',
+      ],
+      tip: 'Hold Left/Right Shift while moving to dash quickly between left and right terraces.',
+    },
   },
   {
     id: 4,
@@ -81,6 +108,15 @@ export const LEVELS = [
       { x: 1000, y: 210, stressRate: 0.024, vx: 0, vy: 0 },
     ],
     shadowEnabled: true,
+    tutorial: {
+      goal: 'Lock a 5-beat sequence across 4 nodes while evading the 3.0s Trailing Shadow.',
+      steps: [
+        'For the first 3.0s, a purple countdown ring charges at your spawn point.',
+        'Once awakened, the Shadow retraces your exact path 3.0 seconds behind you.',
+        'Keep moving in wide loops while tapping keys 1–4 (or clicking) on-beat.',
+      ],
+      tip: 'Never stand still on your own spawn point — one touch from the Shadow ends the run!',
+    },
   },
   {
     id: 5,
@@ -102,6 +138,15 @@ export const LEVELS = [
       { x: 980, y: 200, stressRate: 0.026, vx: -95, vy: 0 },
     ],
     shadowEnabled: true,
+    tutorial: {
+      goal: 'Handle alternating polarity, hold-pulse beats, moving counterweights, and the Shadow.',
+      steps: [
+        'Amber/dashed rings mark reverse-polarity beats; thick rings mark hold-pulse beats.',
+        'Both counterweights now patrol horizontally — weave around their lanes safely.',
+        'Use Shift dash to dodge a crossing block without losing your 5-beat rhythm (1–4).',
+      ],
+      tip: 'Missing a beat spikes moving block stress by +16%. Chain Perfects to cool tension.',
+    },
   },
   {
     id: 6,
@@ -124,6 +169,15 @@ export const LEVELS = [
       { x: 1020, y: 200, stressRate: 0.03, vx: -110, vy: -35 },
     ],
     shadowEnabled: true,
+    tutorial: {
+      goal: 'Survive Overdrive: rapid 6-beat sequences (1–5), 3 moving blocks, and coil heat.',
+      steps: [
+        'Spamming off-beat taps overheats the coil (100% triggers a brief lockout).',
+        'Strike strictly on-beat (±145ms) using keys 1–5 — steady tempo keeps heat safe.',
+        'Trace a steady circle in the central lane to dodge the Shadow and all 3 blocks.',
+      ],
+      tip: 'Watch the top-left Coil Temp bar and Φ(t) waveform to pace your pulses cleanly.',
+    },
   },
   {
     id: 7,
@@ -146,6 +200,15 @@ export const LEVELS = [
       { x: 1020, y: 200, stressRate: 0.035, vx: -130, vy: -55 },
     ],
     shadowEnabled: true,
+    tutorial: {
+      goal: 'Grand Finale: lock all 7 rapid polyrhythmic beats on the 6-node master solenoid.',
+      steps: [
+        'Use all 6 keys (1–6) with a tight ±130ms window — Beat Assist (B) helps immensely!',
+        'Three fast counterweights patrol diagonally while the 3.0s Shadow chases your trail.',
+        'Every miss adds +20% stress and resets the sequence — stay calm and pulse on-beat.',
+      ],
+      tip: 'On-beat play peaks around 80% coil temp; zero extra taps avoids overheat lockouts.',
+    },
   },
 ];
 

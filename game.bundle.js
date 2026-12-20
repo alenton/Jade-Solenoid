@@ -1791,6 +1791,15 @@ const LEVELS = [
     allowHold: false,
     counterweights: [],
     shadowEnabled: false,
+    tutorial: {
+      goal: 'Lock all 3 rhythmic pin-locks on the 2-node jade solenoid.',
+      steps: [
+        'Watch the contracting gold ring converge on node 1 or 2.',
+        'Press key 1 or 2 (or click the node) right as the ring meets the socket.',
+        'Hit all 3 beats in a row to clear the stage and unlock Level 2.',
+      ],
+      tip: 'No hazards here! Press B for a scrolling Beat Assist bar or C for colorblind glyph shapes.',
+    },
   },
   {
     id: 2,
@@ -1811,6 +1820,15 @@ const LEVELS = [
       { x: 300, y: 470, stressRate: 0.018, vx: 0, vy: 0 },
     ],
     shadowEnabled: false,
+    tutorial: {
+      goal: 'Clear a 4-beat sequence across 3 nodes before the stone counterweight cracks to 100%.',
+      steps: [
+        'Press keys 1–3 (or click nodes) as each beat ring closes in.',
+        'Avoid missing beats: each miss spikes counterweight stress by +10%.',
+        'Chain Perfect hits to actively relieve stress and repair fracture pressure.',
+      ],
+      tip: 'Watch the bottom-left crack gauge and stay clear of the stone block.',
+    },
   },
   {
     id: 3,
@@ -1835,6 +1853,15 @@ const LEVELS = [
       { x: 1000, y: 480, stressRate: 0.022, vx: 0, vy: 0 },
     ],
     shadowEnabled: false,
+    tutorial: {
+      goal: 'Master dual 3-node solenoids while protecting 2 static counterweights.',
+      steps: [
+        'Move across the terrace with WASD or Arrow keys to couple to either jade tablet.',
+        'Whichever tablet is closest becomes your active solenoid (shows the beat rings).',
+        'Hit all 4 beats cleanly with keys 1–3 or mouse clicks to lock the stage.',
+      ],
+      tip: 'Hold Left/Right Shift while moving to dash quickly between left and right terraces.',
+    },
   },
   {
     id: 4,
@@ -1856,6 +1883,15 @@ const LEVELS = [
       { x: 1000, y: 210, stressRate: 0.024, vx: 0, vy: 0 },
     ],
     shadowEnabled: true,
+    tutorial: {
+      goal: 'Lock a 5-beat sequence across 4 nodes while evading the 3.0s Trailing Shadow.',
+      steps: [
+        'For the first 3.0s, a purple countdown ring charges at your spawn point.',
+        'Once awakened, the Shadow retraces your exact path 3.0 seconds behind you.',
+        'Keep moving in wide loops while tapping keys 1–4 (or clicking) on-beat.',
+      ],
+      tip: 'Never stand still on your own spawn point — one touch from the Shadow ends the run!',
+    },
   },
   {
     id: 5,
@@ -1877,6 +1913,15 @@ const LEVELS = [
       { x: 980, y: 200, stressRate: 0.026, vx: -95, vy: 0 },
     ],
     shadowEnabled: true,
+    tutorial: {
+      goal: 'Handle alternating polarity, hold-pulse beats, moving counterweights, and the Shadow.',
+      steps: [
+        'Amber/dashed rings mark reverse-polarity beats; thick rings mark hold-pulse beats.',
+        'Both counterweights now patrol horizontally — weave around their lanes safely.',
+        'Use Shift dash to dodge a crossing block without losing your 5-beat rhythm (1–4).',
+      ],
+      tip: 'Missing a beat spikes moving block stress by +16%. Chain Perfects to cool tension.',
+    },
   },
   {
     id: 6,
@@ -1899,6 +1944,15 @@ const LEVELS = [
       { x: 1020, y: 200, stressRate: 0.03, vx: -110, vy: -35 },
     ],
     shadowEnabled: true,
+    tutorial: {
+      goal: 'Survive Overdrive: rapid 6-beat sequences (1–5), 3 moving blocks, and coil heat.',
+      steps: [
+        'Spamming off-beat taps overheats the coil (100% triggers a brief lockout).',
+        'Strike strictly on-beat (±145ms) using keys 1–5 — steady tempo keeps heat safe.',
+        'Trace a steady circle in the central lane to dodge the Shadow and all 3 blocks.',
+      ],
+      tip: 'Watch the top-left Coil Temp bar and Φ(t) waveform to pace your pulses cleanly.',
+    },
   },
   {
     id: 7,
@@ -1921,6 +1975,15 @@ const LEVELS = [
       { x: 1020, y: 200, stressRate: 0.035, vx: -130, vy: -55 },
     ],
     shadowEnabled: true,
+    tutorial: {
+      goal: 'Grand Finale: lock all 7 rapid polyrhythmic beats on the 6-node master solenoid.',
+      steps: [
+        'Use all 6 keys (1–6) with a tight ±130ms window — Beat Assist (B) helps immensely!',
+        'Three fast counterweights patrol diagonally while the 3.0s Shadow chases your trail.',
+        'Every miss adds +20% stress and resets the sequence — stay calm and pulse on-beat.',
+      ],
+      tip: 'On-beat play peaks around 80% coil temp; zero extra taps avoids overheat lockouts.',
+    },
   },
 ];
 
@@ -2331,6 +2394,8 @@ class ScreenUI {
     this.playingMuteRect = { x: width - 238, y: 102, w: 54, h: 24 };
     this.playingMenuRect = { x: width - 178, y: 102, w: 72, h: 24 };
     this.playingRestartRect = { x: width - 100, y: 102, w: 82, h: 24 };
+    this.playingHelpRect = { x: width - 238, y: 131, w: 220, h: 22 };
+    this.tutorialCloseRect = { x: width / 2 - 140, y: 492, w: 280, h: 46 };
 
     // Modal button layouts (reused for hit-testing & rendering)
     this.modalButtons = {
@@ -2379,7 +2444,12 @@ class ScreenUI {
     if (hitRect(mx, my, this.playingMuteRect)) return 'mute';
     if (hitRect(mx, my, this.playingRestartRect)) return 'restart';
     if (hitRect(mx, my, this.playingMenuRect)) return 'menu';
+    if (hitRect(mx, my, this.playingHelpRect)) return 'help';
     return null;
+  }
+
+  hitTutorialClose(mx, my) {
+    return hitRect(mx, my, this.tutorialCloseRect);
   }
 
   handleMenuInput(input, audio, particles, storage = null) {
@@ -2532,6 +2602,7 @@ class ScreenUI {
       },
       { rect: this.playingMenuRect, label: 'MENU (M)', border: 'rgba(200, 159, 84, 0.55)', color: '#e8f5ef' },
       { rect: this.playingRestartRect, label: 'RETRY (R)', border: 'rgba(62, 230, 168, 0.55)', color: '#7effd4' },
+      { rect: this.playingHelpRect, label: '? HOW TO PLAY THIS LEVEL (H)', border: 'rgba(255, 213, 132, 0.55)', color: '#ffd584' },
     ];
     ctx.save();
     for (const it of items) {
@@ -2570,6 +2641,105 @@ class ScreenUI {
       ctx.textBaseline = 'middle';
       ctx.fillText(c.label, c.rect.x + c.rect.w / 2, c.rect.y + c.rect.h / 2);
     }
+    ctx.restore();
+  }
+
+  renderTutorialOverlay(ctx, levelConfig, totalLevels = 7, isResume = false) {
+    if (!levelConfig || !levelConfig.tutorial) return;
+    const tut = levelConfig.tutorial;
+    const mw = 640;
+    const mh = 420;
+    const mx = (this.width - mw) / 2;
+    const my = 152;
+
+    ctx.save();
+    ctx.fillStyle = 'rgba(4, 12, 10, 0.72)';
+    ctx.fillRect(0, 0, this.width, this.height);
+
+    ctx.fillStyle = 'rgba(9, 27, 21, 0.97)';
+    ctx.strokeStyle = '#ffd584';
+    ctx.lineWidth = 2.5;
+    ctx.fillRect(mx, my, mw, mh);
+    ctx.strokeRect(mx, my, mw, mh);
+
+    ctx.strokeStyle = 'rgba(62, 230, 168, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(mx + 7, my + 7, mw - 14, mh - 14);
+
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+
+    ctx.fillStyle = '#ffd584';
+    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(
+      `HOW TO PLAY  ·  LEVEL ${levelConfig.id}/${totalLevels}  ·  ±${levelConfig.timingWindowMs}ms WINDOW`,
+      this.width / 2,
+      my + 34
+    );
+
+    ctx.fillStyle = '#e8f5ef';
+    ctx.font = '700 28px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(levelConfig.name.toUpperCase(), this.width / 2, my + 68);
+
+    // Goal box
+    ctx.fillStyle = 'rgba(24, 77, 59, 0.55)';
+    ctx.strokeStyle = 'rgba(62, 230, 168, 0.45)';
+    ctx.lineWidth = 1;
+    ctx.fillRect(mx + 34, my + 98, mw - 68, 44);
+    ctx.strokeRect(mx + 34, my + 98, mw - 68, 44);
+
+    ctx.fillStyle = '#7effd4';
+    ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`GOAL: ${tut.goal}`, this.width / 2, my + 120);
+
+    // 3 numbered steps
+    ctx.textAlign = 'left';
+    for (let i = 0; i < tut.steps.length; i++) {
+      const sy = my + 178 + i * 44;
+      ctx.fillStyle = '#1b5743';
+      ctx.strokeStyle = '#c89f54';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(mx + 56, sy, 13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffd584';
+      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(i + 1), mx + 56, sy + 0.5);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#e8f5ef';
+      ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
+      ctx.fillText(tut.steps[i], mx + 82, sy + 0.5);
+    }
+
+    // Pro tip line
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(255, 213, 132, 0.9)';
+    ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`TIP: ${tut.tip}`, this.width / 2, my + 314);
+
+    // Action button
+    const b = this.tutorialCloseRect;
+    ctx.fillStyle = '#1e664e';
+    ctx.strokeStyle = '#7effd4';
+    ctx.lineWidth = 2;
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.strokeRect(b.x, b.y, b.w, b.h);
+
+    ctx.fillStyle = '#e8f5ef';
+    ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(
+      isResume ? 'RESUME  (SPACE / H)' : `BEGIN LEVEL ${levelConfig.id}  (SPACE)`,
+      b.x + b.w / 2,
+      b.y + b.h / 2
+    );
+
+    ctx.fillStyle = 'rgba(232, 245, 239, 0.58)';
+    ctx.font = '400 11px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText('Paused while reading  ·  Press H anytime to reopen this guide', this.width / 2, my + 403);
     ctx.restore();
   }
 
@@ -3039,6 +3209,9 @@ let goodHits = 0;
 let totalAttempts = 0;
 let lastStageStats = null;
 const clearedLevels = storage.getClearedSet();
+const seenTutorials = new Set();
+let tutorialOpen = false;
+let tutorialIsResume = false;
 let campaignScore = 0;
 let campaignPerfects = 0;
 let campaignTime = 0;
@@ -3112,6 +3285,16 @@ function initStage(levelIndex) {
   perfectHits = 0;
   goodHits = 0;
   totalAttempts = 0;
+
+  // Show each level's tutorial automatically the first time it is entered
+  if (!seenTutorials.has(levelIndex)) {
+    seenTutorials.add(levelIndex);
+    tutorialOpen = true;
+    tutorialIsResume = false;
+  } else {
+    tutorialOpen = false;
+    tutorialIsResume = false;
+  }
 }
 
 function buildStageStats(extra = {}) {
@@ -3213,11 +3396,22 @@ function handleStateInput() {
   }
 
   if (gameState.is(GAME_STATES.PLAYING)) {
+    if (input.wasKeyPressed('KeyH')) {
+      tutorialOpen = !tutorialOpen;
+      tutorialIsResume = tutorialOpen;
+      return;
+    }
     if (input.wasKeyPressed('KeyR')) {
+      tutorialOpen = false;
       triggerInstantRestart();
       return;
     }
     if (input.wasKeyPressed('KeyM') || input.wasKeyPressed('Escape')) {
+      if (tutorialOpen && input.wasKeyPressed('Escape')) {
+        tutorialOpen = false;
+        return;
+      }
+      tutorialOpen = false;
       screenUI.selectedLevel = gameState.levelIndex;
       gameState.transition(GAME_STATES.MENU, { levelIndex: gameState.levelIndex });
       return;
@@ -3231,12 +3425,19 @@ function handleStateInput() {
         return;
       }
       if (action === 'restart') {
+        tutorialOpen = false;
         triggerInstantRestart();
         return;
       }
       if (action === 'menu') {
+        tutorialOpen = false;
         screenUI.selectedLevel = gameState.levelIndex;
         gameState.transition(GAME_STATES.MENU, { levelIndex: gameState.levelIndex });
+        return;
+      }
+      if (action === 'help') {
+        tutorialOpen = !tutorialOpen;
+        tutorialIsResume = tutorialOpen;
         return;
       }
     }
@@ -3285,6 +3486,35 @@ function update(dt) {
   }
 
   if (gameState.is(GAME_STATES.PLAYING) && activeSolenoid && activeRhythm) {
+    // Pause stage simulation while the level tutorial overlay is open
+    if (tutorialOpen) {
+      if (
+        input.wasKeyPressed('Space') ||
+        input.wasKeyPressed('Enter') ||
+        input.wasKeyPressed('KeyH') ||
+        input.wasKeyPressed('Escape') ||
+        (input.mouse.justPressed && screenUI.hitTutorialClose(input.mouse.x, input.mouse.y))
+      ) {
+        audio.unlock();
+        tutorialOpen = false;
+        input.endFrame();
+        return;
+      }
+      if (input.wasKeyPressed('KeyB')) storage.toggleBeatAssist();
+      if (input.wasKeyPressed('KeyC')) storage.toggleColorblindMode();
+      if (input.wasKeyPressed('KeyR')) {
+        audio.unlock();
+        tutorialOpen = false;
+        triggerInstantRestart();
+      } else if (input.wasKeyPressed('KeyM')) {
+        tutorialOpen = false;
+        screenUI.selectedLevel = gameState.levelIndex;
+        gameState.transition(GAME_STATES.MENU, { levelIndex: gameState.levelIndex });
+      }
+      input.endFrame();
+      return;
+    }
+
     // Allow zero-latency R restart even during hit-stop
     if (input.wasKeyPressed('KeyR')) {
       audio.unlock();
@@ -3459,6 +3689,9 @@ function render() {
       reliefTimer,
     });
     screenUI.renderPlayingControls(ctx, audio.muted);
+    if (tutorialOpen && activeLevelConfig) {
+      screenUI.renderTutorialOverlay(ctx, activeLevelConfig, gameState.totalLevels, tutorialIsResume);
+    }
     ctx.restore();
     return;
   }
