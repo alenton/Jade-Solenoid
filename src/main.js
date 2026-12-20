@@ -13,6 +13,7 @@ import { getLevelConfig } from './levels.js';
 import { HUD } from './hud.js';
 import { ScreenUI } from './ui.js';
 import { ProgressStorage } from './storage.js';
+import { TutorialDemo } from './tutorialDemo.js';
 
 const LOGICAL_WIDTH = 1280;
 const LOGICAL_HEIGHT = 720;
@@ -34,6 +35,7 @@ const telemetry = new SolenoidTelemetry();
 const particles = new ParticleSystem(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 const hud = new HUD(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 const screenUI = new ScreenUI(LOGICAL_WIDTH, LOGICAL_HEIGHT);
+const tutorialDemo = new TutorialDemo(LOGICAL_WIDTH, LOGICAL_HEIGHT);
 const storage = new ProgressStorage();
 audio.setMuted(storage.data.options.muted);
 
@@ -132,11 +134,12 @@ function initStage(levelIndex) {
   goodHits = 0;
   totalAttempts = 0;
 
-  // Show each level's tutorial automatically the first time it is entered
+  // Show each level's interactive motion tutorial automatically the first time it is entered
   if (!seenTutorials.has(levelIndex)) {
     seenTutorials.add(levelIndex);
     tutorialOpen = true;
     tutorialIsResume = false;
+    tutorialDemo.open(cfg);
   } else {
     tutorialOpen = false;
     tutorialIsResume = false;
@@ -245,6 +248,7 @@ function handleStateInput() {
     if (input.wasKeyPressed('KeyH')) {
       tutorialOpen = !tutorialOpen;
       tutorialIsResume = tutorialOpen;
+      if (tutorialOpen && activeLevelConfig) tutorialDemo.open(activeLevelConfig);
       return;
     }
     if (input.wasKeyPressed('KeyR')) {
@@ -284,6 +288,7 @@ function handleStateInput() {
       if (action === 'help') {
         tutorialOpen = !tutorialOpen;
         tutorialIsResume = tutorialOpen;
+        if (tutorialOpen && activeLevelConfig) tutorialDemo.open(activeLevelConfig);
         return;
       }
     }
@@ -332,30 +337,30 @@ function update(dt) {
   }
 
   if (gameState.is(GAME_STATES.PLAYING) && activeSolenoid && activeRhythm) {
-    // Pause stage simulation while the level tutorial overlay is open
+    // Pause stage simulation while the interactive motion tutorial is open
     if (tutorialOpen) {
-      if (
-        input.wasKeyPressed('Space') ||
-        input.wasKeyPressed('Enter') ||
-        input.wasKeyPressed('KeyH') ||
-        input.wasKeyPressed('Escape') ||
-        (input.mouse.justPressed && screenUI.hitTutorialClose(input.mouse.x, input.mouse.y))
-      ) {
+      tutorialDemo.update(dt);
+      if (input.mouse.justPressed || input.keysJustPressed.size > 0) {
         audio.unlock();
-        tutorialOpen = false;
-        input.endFrame();
-        return;
       }
       if (input.wasKeyPressed('KeyB')) storage.toggleBeatAssist();
       if (input.wasKeyPressed('KeyC')) storage.toggleColorblindMode();
       if (input.wasKeyPressed('KeyR')) {
-        audio.unlock();
         tutorialOpen = false;
         triggerInstantRestart();
-      } else if (input.wasKeyPressed('KeyM')) {
+        input.endFrame();
+        return;
+      }
+      if (input.wasKeyPressed('KeyM')) {
         tutorialOpen = false;
         screenUI.selectedLevel = gameState.levelIndex;
         gameState.transition(GAME_STATES.MENU, { levelIndex: gameState.levelIndex });
+        input.endFrame();
+        return;
+      }
+      const action = tutorialDemo.handleInput(input, audio);
+      if (action === 'close') {
+        tutorialOpen = false;
       }
       input.endFrame();
       return;
@@ -536,7 +541,7 @@ function render() {
     });
     screenUI.renderPlayingControls(ctx, audio.muted);
     if (tutorialOpen && activeLevelConfig) {
-      screenUI.renderTutorialOverlay(ctx, activeLevelConfig, gameState.totalLevels, tutorialIsResume);
+      tutorialDemo.render(ctx, gameState.totalLevels, tutorialIsResume);
     }
     ctx.restore();
     return;

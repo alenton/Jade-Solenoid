@@ -15,6 +15,7 @@ const MODULE_ORDER = [
   'src/shadow.js',
   'src/levels.js',
   'src/hud.js',
+  'src/tutorialDemo.js',
   'src/ui.js',
   'src/storage.js',
   'src/main.js',

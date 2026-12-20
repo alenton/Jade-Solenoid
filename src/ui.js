@@ -50,7 +50,6 @@ export class ScreenUI {
     this.playingMenuRect = { x: width - 178, y: 102, w: 72, h: 24 };
     this.playingRestartRect = { x: width - 100, y: 102, w: 82, h: 24 };
     this.playingHelpRect = { x: width - 238, y: 131, w: 220, h: 22 };
-    this.tutorialCloseRect = { x: width / 2 - 140, y: 492, w: 280, h: 46 };
 
     // Modal button layouts (reused for hit-testing & rendering)
     this.modalButtons = {
@@ -101,10 +100,6 @@ export class ScreenUI {
     if (hitRect(mx, my, this.playingMenuRect)) return 'menu';
     if (hitRect(mx, my, this.playingHelpRect)) return 'help';
     return null;
-  }
-
-  hitTutorialClose(mx, my) {
-    return hitRect(mx, my, this.tutorialCloseRect);
   }
 
   handleMenuInput(input, audio, particles, storage = null) {
@@ -296,105 +291,6 @@ export class ScreenUI {
       ctx.textBaseline = 'middle';
       ctx.fillText(c.label, c.rect.x + c.rect.w / 2, c.rect.y + c.rect.h / 2);
     }
-    ctx.restore();
-  }
-
-  renderTutorialOverlay(ctx, levelConfig, totalLevels = 7, isResume = false) {
-    if (!levelConfig || !levelConfig.tutorial) return;
-    const tut = levelConfig.tutorial;
-    const mw = 640;
-    const mh = 420;
-    const mx = (this.width - mw) / 2;
-    const my = 152;
-
-    ctx.save();
-    ctx.fillStyle = 'rgba(4, 12, 10, 0.72)';
-    ctx.fillRect(0, 0, this.width, this.height);
-
-    ctx.fillStyle = 'rgba(9, 27, 21, 0.97)';
-    ctx.strokeStyle = '#ffd584';
-    ctx.lineWidth = 2.5;
-    ctx.fillRect(mx, my, mw, mh);
-    ctx.strokeRect(mx, my, mw, mh);
-
-    ctx.strokeStyle = 'rgba(62, 230, 168, 0.35)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(mx + 7, my + 7, mw - 14, mh - 14);
-
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-
-    ctx.fillStyle = '#ffd584';
-    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(
-      `HOW TO PLAY  ·  LEVEL ${levelConfig.id}/${totalLevels}  ·  ±${levelConfig.timingWindowMs}ms WINDOW`,
-      this.width / 2,
-      my + 34
-    );
-
-    ctx.fillStyle = '#e8f5ef';
-    ctx.font = '700 28px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(levelConfig.name.toUpperCase(), this.width / 2, my + 68);
-
-    // Goal box
-    ctx.fillStyle = 'rgba(24, 77, 59, 0.55)';
-    ctx.strokeStyle = 'rgba(62, 230, 168, 0.45)';
-    ctx.lineWidth = 1;
-    ctx.fillRect(mx + 34, my + 98, mw - 68, 44);
-    ctx.strokeRect(mx + 34, my + 98, mw - 68, 44);
-
-    ctx.fillStyle = '#7effd4';
-    ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`GOAL: ${tut.goal}`, this.width / 2, my + 120);
-
-    // 3 numbered steps
-    ctx.textAlign = 'left';
-    for (let i = 0; i < tut.steps.length; i++) {
-      const sy = my + 178 + i * 44;
-      ctx.fillStyle = '#1b5743';
-      ctx.strokeStyle = '#c89f54';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(mx + 56, sy, 13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.fillStyle = '#ffd584';
-      ctx.font = '700 12px "Segoe UI", system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(String(i + 1), mx + 56, sy + 0.5);
-
-      ctx.textAlign = 'left';
-      ctx.fillStyle = '#e8f5ef';
-      ctx.font = '500 13px "Segoe UI", system-ui, sans-serif';
-      ctx.fillText(tut.steps[i], mx + 82, sy + 0.5);
-    }
-
-    // Pro tip line
-    ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(255, 213, 132, 0.9)';
-    ctx.font = '500 12px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(`TIP: ${tut.tip}`, this.width / 2, my + 314);
-
-    // Action button
-    const b = this.tutorialCloseRect;
-    ctx.fillStyle = '#1e664e';
-    ctx.strokeStyle = '#7effd4';
-    ctx.lineWidth = 2;
-    ctx.fillRect(b.x, b.y, b.w, b.h);
-    ctx.strokeRect(b.x, b.y, b.w, b.h);
-
-    ctx.fillStyle = '#e8f5ef';
-    ctx.font = '700 14px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(
-      isResume ? 'RESUME  (SPACE / H)' : `BEGIN LEVEL ${levelConfig.id}  (SPACE)`,
-      b.x + b.w / 2,
-      b.y + b.h / 2
-    );
-
-    ctx.fillStyle = 'rgba(232, 245, 239, 0.58)';
-    ctx.font = '400 11px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('Paused while reading  ·  Press H anytime to reopen this guide', this.width / 2, my + 403);
     ctx.restore();
   }
 
